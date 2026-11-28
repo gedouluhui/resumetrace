@@ -4,6 +4,7 @@
 ## Unreleased
 
 - Pin fixed Python 3.10/3.12 Ubuntu jobs to Ubuntu 24.04 so the exact toolchain remains available as `ubuntu-latest` advances.
+- Re-poll Windows process exit before formatting a failed termination error, keeping the race regression portable to POSIX CI hosts.
 
 ## 0.2.2 — 2026-11-28
 

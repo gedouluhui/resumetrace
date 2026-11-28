@@ -523,12 +523,11 @@ class _WindowsOwnedProcess:
             return
         if self._kernel32.TerminateProcess(self._process, 1):
             return
-        error = _windows_os_error('TerminateProcess')
         # The process may have exited between the first poll and termination.
         # A failed terminate is success only when the process is confirmed gone.
         if self.poll() is not None:
             return
-        raise error
+        raise _windows_os_error('TerminateProcess')
 
     def _active_processes(self):
         information = _JOBOBJECT_BASIC_ACCOUNTING_INFORMATION()
