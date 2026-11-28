@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- Pin fixed Python 3.10/3.12 Ubuntu jobs to Ubuntu 24.04 so the exact toolchain remains available as `ubuntu-latest` advances.
+
 ## 0.2.2 — 2026-11-28
 
 - Lock tested Python/PyTorch/NumPy CI lanes without narrowing package ranges.
