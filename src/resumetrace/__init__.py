@@ -5,7 +5,7 @@ from typing import Mapping, Protocol
 from .engine import audit_resume
 from .torch_observer import TorchSession
 
-__version__ = '0.2.0a1'
+__version__ = '0.2.2'
 __all__ = ['TrainingSession', 'audit_resume', 'TorchSession']
 
 

@@ -3,6 +3,13 @@
 
 ## Unreleased
 
+## 0.2.2 — 2026-11-28
+
+- Lock tested Python/PyTorch/NumPy CI lanes without narrowing package ranges.
+- Contain and reap owned worker descendants with Windows Job Objects and POSIX process groups, including zombie-aware checks and Windows exit-race handling.
+- Pin all CI/Pages Actions and complete independent scoped re-review of the process-cleanup fixes.
+- Current source version. Publication status and supported environments are documented in [README.md](README.md).
+
 - Align public governance, bilingual quickstarts, issue templates, and documentation validation.
 - Pin the tested lower and upper CPU dependency combinations in CI without narrowing the declared package ranges.
 - Reap owned worker descendants with Windows Job Objects and POSIX process groups while preserving the schema-1 report and existing verdicts.

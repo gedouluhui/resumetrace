@@ -1,4 +1,10 @@
-# Validation record — experimental v0.2.1
+# Validation record — experimental v0.2.2
+
+Current source is 0.2.2. The 0.2.1 record below is retained as historical evidence.
+
+## 0.2.2 release gate
+
+The process-cleanup implementation passed 109 discovered tests (108 passed, one existing Windows symlink-permission skip), docs validation, Python compilation, workflow YAML/SHA checks and `git diff --check`. Independent scoped re-review addressed the POSIX zombie-only and Windows exit-race findings with no new Critical/Important breakage. Hosted CI and native Linux zombie execution remain external gates.
 
 Recorded 2026-11-19 for the 0.2.1 pre-release. These are actual local execution results,
 not a correctness proof, external user study, model-quality evaluation or performance

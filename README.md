@@ -6,7 +6,7 @@
 
 ResumeTrace runs your training code in fresh Python interpreters and compares uninterrupted training with save → exit → reconstruct → resume. It re-enters your data pipeline instead of feeding both runs a cached list of batches.
 
-CPU-only, local, no model downloads or API keys. Version **0.2.1** fixes a real contract hole found in review: malformed RNG evidence (for example a float32 empty Torch state) is now rejected instead of compared, and each RNG's internal structure, dtype and shape must match what the running interpreter produces. The release is still a pre-release: there is no independent whole-project approval. Exact equality in a finite observed domain is not a universal reproducibility guarantee.
+CPU-only, local, no model downloads or API keys. Version **0.2.2** adds reproducible lower/upper dependency lanes, Windows Job Object and POSIX process-group cleanup, zombie-aware verification, and immutable CI/Pages Actions. The earlier RNG evidence contract remains enforced. The release is still a pre-release: there is no independent whole-project approval. Exact equality in a finite observed domain is not a universal reproducibility guarantee.
 
 [Open the recorded demo](https://gedouluhui.github.io/resumetrace/) · [中文快速开始](README.zh-CN.md) · [Integration example](examples/custom_training.py) · [Architecture](docs/ARCHITECTURE.md) · [Validation and review limits](docs/VALIDATION.md)
 
@@ -203,7 +203,7 @@ Expected: The lost process-global optimizer state is reported as DRIFT and exits
 Evidence includes four real Python processes, a repeated continuous control, data-pipeline re-entry, optimizer/scheduler/RNG/cursor observations, strict RNG-format validation, and 101 local tests. Exact equality is limited to the observed finite domain and deterministic CPU eager mode; it is not a universal reproducibility guarantee.
 
 ### Support status
-Version 0.2.1 supports Python 3.10+ with CPU PyTorch. It remains a pre-release with no independent whole-project approval. The documented route is source or a release wheel, not a guessed PyPI package. Maintenance is best-effort with no SLA.
+Version 0.2.2 supports Python 3.10+ with CPU PyTorch. It remains a pre-release with no independent whole-project approval. The documented route is source or a release wheel, not a guessed PyPI package. Maintenance is best-effort with no SLA.
 
 ### Limitations
 GPU, distributed training, AMP, compiled graphs, background threads, multiprocessing data loaders, custom optimizers, and many alias/layout cases are outside this release. Callbacks are trusted code and can cause arbitrary side effects; budgets are not process-RSS caps.
