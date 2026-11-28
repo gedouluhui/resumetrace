@@ -150,7 +150,7 @@ The JSON report is machine-readable (`schema_version: 1`). Difference details ar
 - Workers use deterministic algorithms and one intra-op thread. This tests that mode, not your original parallel-performance configuration. Parent process settings and RNGs are not changed.
 - Same observed state over a short horizon does not prove all relevant state was exposed or future steps will match. This is not a model-quality benchmark or a convergence test.
 - The tool invokes your code and repeats data access. Use an isolated development experiment, not a callback that writes to production systems. User code can perform arbitrary side effects.
-- Default worker timeout is 120 seconds. Only the child handles created by this test are terminated; do not launch subprocesses or nonterminating background threads from your callback.
+- Default worker timeout is 120 seconds. Owned descendants are cleaned with Windows Job Objects or POSIX process groups. This is not an execution sandbox and does not certify deliberately detached or escaped subprocesses; do not rely on callbacks for background work.
 - Observations and checkpoint files have resource limits. A limit hit is `INVALID`, not a partial pass. Large real-world models may require different budgets or a deliberately smaller test configuration.
 - Cross-platform/version bitwise reproducibility is not promised. `weights_only=True` in the demo is a restricted loader, not a malicious-file sandbox.
 

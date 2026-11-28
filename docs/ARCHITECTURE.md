@@ -19,7 +19,7 @@ The parent invokes its own interpreter version, preserves its working directory/
 
 On Windows, a venv `python.exe` may be a redirector rather than the final Python process. Its Popen PID differs from the runtime PID. ResumeTrace starts the current base interpreter directly while setting CPython's `__PYVENV_LAUNCHER__` **only in the child environment** to preserve the venv prefix and package resolution. It keeps the strict worker-PID check rather than accepting mismatched identities. The owned process handle then names the actual worker for timeouts.
 
-This mechanism is present in [CPython's v3.12.3 launcher](https://github.com/python/cpython/blob/v3.12.3/PC/launcher.c#L1956-L1959) and is covered by an actual Windows venv regression. It is not an alternate-interpreter feature, and does not claim containment of user-created descendants.
+This mechanism is present in [CPython's v3.12.3 launcher](https://github.com/python/cpython/blob/v3.12.3/PC/launcher.c#L1956-L1959) and is covered by an actual Windows venv regression. It is not an alternate-interpreter feature. Owned descendant cleanup is separate from this launch mechanism and is not an execution sandbox.
 
 ## Observation
 
@@ -61,6 +61,8 @@ The graph is checked for depth, cycles, leaves and aggregate logical tensor byte
 ## Process and checkpoint evidence
 
 Workers communicate through tool-owned JSON files with strict version, run token, role, PID, indexed observations and error fields. The parent rejects malformed, nonfinite, oversized, incomplete, duplicate-key or unexpected-type output. Only a complete validated horizon can pass. Default result cap is 64 MiB per worker; configured leaf/byte budgets also apply to global RNG evidence.
+
+Each worker is started in its own POSIX process group or assigned while suspended to a Windows Job Object with kill-on-close. After the direct worker exits or times out, the parent detects and terminates remaining owned descendants. Verified cleanup preserves the original verdict, including `worker_timeout`; a detected descendant whose cleanup cannot be verified changes the result to `INVALID` with `cleanup_unverified`. This is lifecycle cleanup for trusted callbacks, not a security sandbox: deliberately detached POSIX sessions and other escaped processes are outside the guarantee.
 
 At least one nonempty regular checkpoint file is required. Directory traversal is bounded, symlinks/reparse points/special files are rejected, and filenames and contents are hashed. There is no arbitrary archive extraction or untrusted-pickle reader. The demo uses `torch.load(weights_only=True)` only on the checkpoint it just created.
 

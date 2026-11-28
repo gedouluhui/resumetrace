@@ -4,6 +4,9 @@
 ## Unreleased
 
 - Align public governance, bilingual quickstarts, issue templates, and documentation validation.
+- Pin the tested lower and upper CPU dependency combinations in CI without narrowing the declared package ranges.
+- Reap owned worker descendants with Windows Job Objects and POSIX process groups while preserving the schema-1 report and existing verdicts.
+
 ## 0.2.1 — 2026-11-19
 
 Fixes the contract hole reported by the independent read-only review of 0.2.0a1: an
