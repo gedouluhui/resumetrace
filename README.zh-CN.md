@@ -4,7 +4,7 @@
 
 不是换一个 Python 对象，而是实际启动新解释器，比较连续训练与“保存 → 退出进程 → 重建 → 恢复”的差异。训练数据由你的训练代码重新读取，工具不会预先缓存一批数据喂给两边。
 
-**0.2.1** 修掉一个审查发现的真实契约漏洞：结构自洽但无效的 RNG 证据（例如 float32、空 shape 的 Torch 状态）现在会被拒绝，而不是被当成可比较状态；每种 RNG 的内部结构、dtype 与 shape 必须与当前解释器实际产出的一致。仍为预发行版，没有整仓独立终审。仅支持 CPU eager、小型确定性训练测试；不证明模型质量、收敛效果、未来步骤或未观测状态正确。无需 GPU、模型下载或 API key。
+**0.2.2** 新增可复现的高／低依赖矩阵、Windows Job Object 与 POSIX 进程组清理、僵尸进程感知核验，以及不可变 CI/Pages Action；此前 RNG 证据契约继续有效。仍为预发行版，没有整仓独立终审。仅支持 CPU eager、小型确定性训练测试；不证明模型质量、收敛效果、未来步骤或未观测状态正确。无需 GPU、模型下载或 API key。
 
 [免安装查看真实演示](https://gedouluhui.github.io/resumetrace/) · [验收与审查限制](docs/VALIDATION.md)
 
@@ -98,3 +98,34 @@ python -m resumetrace audit examples.guarded_training:make_session --config '{"f
 [pytest-torch](https://github.com/AKJ7/pytest-torch) 已提供恢复等价检查；本项目明确聚焦“真正的新进程、重新进入数据管线、独立连续对照和离线证据”，不宣称发明恢复测试。更完整的边界、使用方法与相关项目见 [英文 README](README.md)。
 
 项目由 AI 辅助开发并通过实际执行与审查推进，不承诺 GitHub stars、外部用户采用或真实性能收益。MIT 许可。
+
+## 快速开始与支持状态
+
+### 问题
+通过比较不间断执行与保存、退出、重建、冷恢复，测试训练能否在真实进程退出后正确续跑。
+
+### 安装
+```sh
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu && python -m pip install .
+```
+
+### 成功命令
+```sh
+python -m resumetrace demo --fault none --json normal.json --html normal.html
+```
+预期：冷进程比较有效且匹配；退出码 0。
+
+### 故意失败命令
+```sh
+python -m resumetrace demo --fault process-cache --json drift.json --html drift.html
+```
+预期：丢失的进程全局优化器状态被报告为 DRIFT；退出码 1。
+
+### 证据与覆盖边界
+证据包括四个真实 Python 进程、重复连续对照、数据管线重新进入、优化器/调度器/RNG/游标观察、严格 RNG 格式校验和 101 项本地测试。精确相等仅限于观察到的有限域和确定性 CPU eager 模式，不是通用可复现性保证。
+
+### 支持状态
+版本 0.2.2 支持 Python 3.10+ 和 CPU PyTorch。它仍是预发布版本，没有独立全项目批准。文档路径是源码或发布 wheel，不是猜测的 PyPI 包。维护为尽力而为，不提供 SLA。
+
+### 限制
+此版本不支持 GPU、分布式训练、AMP、编译图、后台线程、多进程数据加载器、自定义优化器和许多别名/布局情况。回调是受信任代码，可能产生任意副作用；预算不是进程 RSS 上限。

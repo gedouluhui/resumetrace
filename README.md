@@ -6,7 +6,7 @@
 
 ResumeTrace runs your training code in fresh Python interpreters and compares uninterrupted training with save → exit → reconstruct → resume. It re-enters your data pipeline instead of feeding both runs a cached list of batches.
 
-CPU-only, local, no model downloads or API keys. Version **0.2.1** fixes a real contract hole found in review: malformed RNG evidence (for example a float32 empty Torch state) is now rejected instead of compared, and each RNG's internal structure, dtype and shape must match what the running interpreter produces. The release is still a pre-release: there is no independent whole-project approval. Exact equality in a finite observed domain is not a universal reproducibility guarantee.
+CPU-only, local, no model downloads or API keys. Version **0.2.2** adds reproducible lower/upper dependency lanes, Windows Job Object and POSIX process-group cleanup, zombie-aware verification, and immutable CI/Pages Actions. The earlier RNG evidence contract remains enforced. The release is still a pre-release: there is no independent whole-project approval. Exact equality in a finite observed domain is not a universal reproducibility guarantee.
 
 [Open the recorded demo](https://gedouluhui.github.io/resumetrace/) · [中文快速开始](README.zh-CN.md) · [Integration example](examples/custom_training.py) · [Architecture](docs/ARCHITECTURE.md) · [Validation and review limits](docs/VALIDATION.md)
 
@@ -150,7 +150,7 @@ The JSON report is machine-readable (`schema_version: 1`). Difference details ar
 - Workers use deterministic algorithms and one intra-op thread. This tests that mode, not your original parallel-performance configuration. Parent process settings and RNGs are not changed.
 - Same observed state over a short horizon does not prove all relevant state was exposed or future steps will match. This is not a model-quality benchmark or a convergence test.
 - The tool invokes your code and repeats data access. Use an isolated development experiment, not a callback that writes to production systems. User code can perform arbitrary side effects.
-- Default worker timeout is 120 seconds. Only the child handles created by this test are terminated; do not launch subprocesses or nonterminating background threads from your callback.
+- Default worker timeout is 120 seconds. Owned descendants are cleaned with Windows Job Objects or POSIX process groups. This is not an execution sandbox and does not certify deliberately detached or escaped subprocesses; do not rely on callbacks for background work.
 - Observations and checkpoint files have resource limits. A limit hit is `INVALID`, not a partial pass. Large real-world models may require different budgets or a deliberately smaller test configuration.
 - Cross-platform/version bitwise reproducibility is not promised. `weights_only=True` in the demo is a restricted loader, not a malicious-file sandbox.
 
@@ -176,3 +176,34 @@ A useful bug report includes a tiny importable factory, supported environment ve
 The code, examples and documents were developed with AI assistance and local execution/review. Test outcomes and compatibility evidence should be inspected at the exact revision you use; no external-user adoption or performance claims are made.
 
 MIT licensed. PyTorch and NumPy remain under their own licenses.
+
+## Quickstart and support
+
+### Problem
+Test whether training survives a real process exit by comparing uninterrupted execution with save, exit, reconstruct, and cold resume.
+
+### Install
+```sh
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu && python -m pip install .
+```
+
+### Success
+```sh
+python -m resumetrace demo --fault none --json normal.json --html normal.html
+```
+Expected: The cold-process comparison is valid and matches; exit 0.
+
+### Deliberate failure
+```sh
+python -m resumetrace demo --fault process-cache --json drift.json --html drift.html
+```
+Expected: The lost process-global optimizer state is reported as DRIFT and exits 1.
+
+### Evidence and coverage boundaries
+Evidence includes four real Python processes, a repeated continuous control, data-pipeline re-entry, optimizer/scheduler/RNG/cursor observations, strict RNG-format validation, and 101 local tests. Exact equality is limited to the observed finite domain and deterministic CPU eager mode; it is not a universal reproducibility guarantee.
+
+### Support status
+Version 0.2.2 supports Python 3.10+ with CPU PyTorch. It remains a pre-release with no independent whole-project approval. The documented route is source or a release wheel, not a guessed PyPI package. Maintenance is best-effort with no SLA.
+
+### Limitations
+GPU, distributed training, AMP, compiled graphs, background threads, multiprocessing data loaders, custom optimizers, and many alias/layout cases are outside this release. Callbacks are trusted code and can cause arbitrary side effects; budgets are not process-RSS caps.

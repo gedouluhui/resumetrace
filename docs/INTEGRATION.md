@@ -14,7 +14,7 @@ choose between indistinguishable products.
 
 | Project | Where it lives now | State |
 |---|---|---|
-| ResumeTrace | public: https://github.com/gedouluhui/resumetrace | released (0.2.1) |
+| ResumeTrace | public: https://github.com/gedouluhui/resumetrace | release candidate (0.2.2) |
 | ResumeLedger | `open-source-projects/resumeledger` (local only) | frozen candidate, not published |
 | ResumeWitness | `open-source-projects/resumewitness` (local only) | frozen candidate, not published |
 

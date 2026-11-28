@@ -1,8 +1,58 @@
-# Validation record — experimental v0.2.1
+# Validation record — experimental v0.2.2
+
+Current source is 0.2.2. The 0.2.1 record below is retained as historical evidence.
+
+## 0.2.2 release gate
+
+The process-cleanup implementation passed 109 discovered tests (108 passed, one existing Windows symlink-permission skip), docs validation, Python compilation, workflow YAML/SHA checks and `git diff --check`. Independent scoped re-review addressed the POSIX zombie-only and Windows exit-race findings with no new Critical/Important breakage. Hosted CI and native Linux zombie execution remain external gates.
 
 Recorded 2026-11-19 for the 0.2.1 pre-release. These are actual local execution results,
 not a correctness proof, external user study, model-quality evaluation or performance
 claim.
+
+## 0.2.1 follow-up — reproducible dependencies and process-tree cleanup
+
+The 0.2.1 local validation environment was Windows with Python 3.12.3, PyTorch
+2.12.0+cpu and NumPy 2.4.6. The package declarations remain broad
+(`python>=3.10`, `torch>=2.4,<3`, `numpy>=1.24,<3`); `constraints-ci.txt` locks the
+combinations exercised by CI:
+
+| CI lane | Python | PyTorch | NumPy |
+|---|---:|---:|---:|
+| Lower supported dependencies | 3.10.13 | 2.4.0+cpu | 1.24.0 |
+| Upper tested dependencies, Linux and Windows | 3.12.3 | 2.12.0+cpu | 2.4.6 |
+
+The lower lane is configured for Linux/Python 3.10.13. The upper lane runs on both
+Linux and Windows with Python 3.12.3 so the same dependency pair also exercises the
+Windows Job Object
+path. These CI lanes are configuration evidence; the historical local result above
+is not represented as a completed lower-lane run.
+
+`tests/test_descendant_cleanup.py` starts a real worker that spawns a real sleeping
+child and records that child's PID in a test-owned file. Before the fix, the focused
+test failed because the direct worker was killed but descendant PID 99436 remained
+alive. After the fix, the same test passed: the parent detected and reaped the owned
+descendant before returning `INVALID/worker_timeout`.
+
+Cleanup uses a Windows Job Object with kill-on-close for a child created suspended and
+assigned before it can run user code. POSIX workers start in a new session/process group,
+which the parent signals and verifies after the direct worker exits. If a descendant is
+detected but cleanup cannot be verified, the result is `INVALID` with
+`cleanup_unverified`; verified cleanup leaves the original verdict unchanged. The
+schema-1 report shape and the PASS/DRIFT/INVALID verdict meanings are unchanged, and no
+public `evidence` field was added. This is lifecycle cleanup for trusted callbacks, not
+a security sandbox or certification of deliberately detached processes.
+
+Follow-up verification on Windows/Python 3.12.3 with the upper dependency pair:
+
+- `PYTHONPATH=src python -B -m unittest tests.test_descendant_cleanup -v`: **2 tests
+  passed** in 21.570 s.
+- `PYTHONPATH=src python -B -m unittest discover -s tests -v`: **103 tests, 102 passed
+  and one skipped** in 998.254 s. The skip is the existing Windows symlink-permission
+  case; it is not counted as a pass.
+- `python scripts/check_docs.py`: **OK (8 files, 11 local links)**.
+- `git diff --check`: passed. The lower dependency lane was not executed locally; its
+  exact CPU wheels were resolved successfully with pip dry runs.
 
 ## 0.2.1 — RNG format validation
 

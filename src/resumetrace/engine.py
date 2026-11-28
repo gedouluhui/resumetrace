@@ -1,4 +1,6 @@
 """Sequential cold-interpreter audit. No training objects cross this boundary."""
+import ctypes
+from ctypes import wintypes
 import hashlib
 from importlib.metadata import version
 import json
@@ -8,10 +10,12 @@ from pathlib import Path
 import platform
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 from .fingerprint import DTYPE_SIZES, MAX_PATH, compare_fingerprints, escape, fingerprint
@@ -23,8 +27,9 @@ from .torch_observer import REASONS as INSPECTION_REASONS, POLICIES
 JOB_BYTES = 1048576
 RESULT_BYTES = 67108864
 ROLES = ('reference', 'control', 'prefix', 'resume')
-REASONS = {'callback_error', 'invalid_state', 'invalid_metrics', 'observer_rng_consumed',
-           'trace_leaf_limit', 'result_byte_limit', 'worker_setup_error'} | INSPECTION_REASONS
+REASONS = {'callback_error', 'cleanup_unverified', 'invalid_state', 'invalid_metrics',
+           'observer_rng_consumed', 'trace_leaf_limit', 'result_byte_limit',
+           'worker_setup_error'} | INSPECTION_REASONS
 STAGES = {'setup', 'factory', 'step', 'observe', 'fingerprint', 'save', 'load', 'result'}
 TYPES = {'TypeError', 'ValueError', 'RuntimeError', 'OSError', 'MemoryError',
          'ImportError', 'AttributeError', 'TimeoutError', 'SystemExit', 'Exception'}
@@ -355,6 +360,313 @@ def _python_launch():
     return sys.executable, None
 
 
+class _JOBOBJECT_BASIC_LIMIT_INFORMATION(ctypes.Structure):
+    _fields_ = [('PerProcessUserTimeLimit', ctypes.c_longlong),
+                ('PerJobUserTimeLimit', ctypes.c_longlong),
+                ('LimitFlags', wintypes.DWORD),
+                ('MinimumWorkingSetSize', ctypes.c_size_t),
+                ('MaximumWorkingSetSize', ctypes.c_size_t),
+                ('ActiveProcessLimit', wintypes.DWORD),
+                ('Affinity', ctypes.c_size_t),
+                ('PriorityClass', wintypes.DWORD),
+                ('SchedulingClass', wintypes.DWORD)]
+
+
+class _IO_COUNTERS(ctypes.Structure):
+    _fields_ = [('ReadOperationCount', ctypes.c_ulonglong),
+                ('WriteOperationCount', ctypes.c_ulonglong),
+                ('OtherOperationCount', ctypes.c_ulonglong),
+                ('ReadTransferCount', ctypes.c_ulonglong),
+                ('WriteTransferCount', ctypes.c_ulonglong),
+                ('OtherTransferCount', ctypes.c_ulonglong)]
+
+
+class _JOBOBJECT_EXTENDED_LIMIT_INFORMATION(ctypes.Structure):
+    _fields_ = [('BasicLimitInformation', _JOBOBJECT_BASIC_LIMIT_INFORMATION),
+                ('IoInfo', _IO_COUNTERS),
+                ('ProcessMemoryLimit', ctypes.c_size_t),
+                ('JobMemoryLimit', ctypes.c_size_t),
+                ('PeakProcessMemoryUsed', ctypes.c_size_t),
+                ('PeakJobMemoryUsed', ctypes.c_size_t)]
+
+
+class _JOBOBJECT_BASIC_ACCOUNTING_INFORMATION(ctypes.Structure):
+    _fields_ = [('TotalUserTime', ctypes.c_longlong),
+                ('TotalKernelTime', ctypes.c_longlong),
+                ('ThisPeriodTotalUserTime', ctypes.c_longlong),
+                ('ThisPeriodTotalKernelTime', ctypes.c_longlong),
+                ('TotalPageFaultCount', wintypes.DWORD),
+                ('TotalProcesses', wintypes.DWORD),
+                ('ActiveProcesses', wintypes.DWORD),
+                ('TotalTerminatedProcesses', wintypes.DWORD)]
+
+
+def _windows_os_error(action):
+    error = ctypes.get_last_error()
+    return OSError(error, f'{action}: {os.strerror(error)}')
+
+
+class _WindowsOwnedProcess:
+    """A suspended Windows child assigned to a kill-on-close Job Object."""
+
+    def __init__(self, command, environment):
+        kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+        self._kernel32 = kernel32
+        kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+        kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+        kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int,
+                                                     ctypes.c_void_p, wintypes.DWORD]
+        kernel32.SetInformationJobObject.restype = wintypes.BOOL
+        kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+        kernel32.AssignProcessToJobObject.restype = wintypes.BOOL
+        kernel32.ResumeThread.argtypes = [wintypes.HANDLE]
+        kernel32.ResumeThread.restype = wintypes.DWORD
+        kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+        kernel32.TerminateProcess.restype = wintypes.BOOL
+        kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        kernel32.WaitForSingleObject.restype = wintypes.DWORD
+        kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+        kernel32.QueryInformationJobObject.argtypes = [
+            wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+            ctypes.POINTER(wintypes.DWORD)]
+        kernel32.QueryInformationJobObject.restype = wintypes.BOOL
+        kernel32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+        kernel32.TerminateJobObject.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+
+        job = kernel32.CreateJobObjectW(None, None)
+        if not job:
+            raise _windows_os_error('CreateJobObjectW')
+        process = thread = None
+        nul_fd = None
+        try:
+            limits = _JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
+            limits.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            if not kernel32.SetInformationJobObject(job, 9, ctypes.byref(limits),
+                                                    ctypes.sizeof(limits)):
+                raise _windows_os_error('SetInformationJobObject')
+
+            nul_fd = os.open(os.devnull, os.O_RDWR)
+            os.set_inheritable(nul_fd, True)
+            import msvcrt
+            nul_handle = msvcrt.get_osfhandle(nul_fd)
+            startup = subprocess.STARTUPINFO()
+            startup.dwFlags = 0x00000100  # STARTF_USESTDHANDLES
+            startup.hStdInput = nul_handle
+            startup.hStdOutput = nul_handle
+            startup.hStdError = nul_handle
+            startup.lpAttributeList = {'handle_list': [nul_handle]}
+            import _winapi
+            flags = 0x00000004 | 0x00000200 | 0x08000000
+            process, thread, pid, _ = _winapi.CreateProcess(
+                os.fsdecode(command[0]), subprocess.list2cmdline(command), None, None,
+                True, flags, environment, None, startup)
+            os.close(nul_fd)
+            nul_fd = None
+            if not kernel32.AssignProcessToJobObject(job, process):
+                raise _windows_os_error('AssignProcessToJobObject')
+            if kernel32.ResumeThread(thread) == 0xFFFFFFFF:
+                raise _windows_os_error('ResumeThread')
+            kernel32.CloseHandle(thread)
+            thread = None
+            self._process = process
+            self._job = job
+            self._command = command
+            self.pid = pid
+            self.returncode = None
+            self._closed = False
+        except BaseException:
+            if process and kernel32.TerminateProcess(process, 1):
+                kernel32.WaitForSingleObject(process, 0xFFFFFFFF)
+            if thread:
+                kernel32.CloseHandle(thread)
+            if process:
+                kernel32.CloseHandle(process)
+            if nul_fd is not None:
+                os.close(nul_fd)
+            kernel32.CloseHandle(job)
+            raise
+
+    def _exit_code(self):
+        code = wintypes.DWORD()
+        if not self._kernel32.GetExitCodeProcess(self._process, ctypes.byref(code)):
+            raise _windows_os_error('GetExitCodeProcess')
+        return code.value
+
+    def poll(self):
+        if self.returncode is not None:
+            return self.returncode
+        result = self._kernel32.WaitForSingleObject(self._process, 0)
+        if result == 258:  # WAIT_TIMEOUT
+            return None
+        if result != 0:
+            raise _windows_os_error('WaitForSingleObject')
+        self.returncode = self._exit_code()
+        return self.returncode
+
+    def wait(self, timeout=None):
+        if self.returncode is not None:
+            return self.returncode
+        milliseconds = 0xFFFFFFFF if timeout is None else max(0, int(timeout * 1000))
+        result = self._kernel32.WaitForSingleObject(self._process, milliseconds)
+        if result == 258:
+            raise subprocess.TimeoutExpired(self._command, timeout)
+        if result != 0:
+            raise _windows_os_error('WaitForSingleObject')
+        self.returncode = self._exit_code()
+        return self.returncode
+
+    def kill(self):
+        if self.poll() is not None:
+            return
+        if self._kernel32.TerminateProcess(self._process, 1):
+            return
+        # The process may have exited between the first poll and termination.
+        # A failed terminate is success only when the process is confirmed gone.
+        if self.poll() is not None:
+            return
+        raise _windows_os_error('TerminateProcess')
+
+    def _active_processes(self):
+        information = _JOBOBJECT_BASIC_ACCOUNTING_INFORMATION()
+        if not self._kernel32.QueryInformationJobObject(
+                self._job, 1, ctypes.byref(information), ctypes.sizeof(information), None):
+            raise _windows_os_error('QueryInformationJobObject')
+        return information.ActiveProcesses
+
+    def cleanup_descendants(self):
+        try:
+            deadline = time.monotonic() + 0.25
+            while True:
+                active = self._active_processes()
+                if active == 0:
+                    return False, True
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(0.01)
+        except OSError:
+            return True, False
+        if not self._kernel32.TerminateJobObject(self._job, 1):
+            return True, False
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            try:
+                if self._active_processes() == 0:
+                    return True, True
+            except OSError:
+                return True, False
+            time.sleep(0.02)
+        return True, False
+
+    def close(self):
+        if getattr(self, '_closed', True):
+            return
+        self._closed = True
+        if self._job:
+            self._kernel32.CloseHandle(self._job)
+            self._job = None
+        if self._process:
+            self._kernel32.CloseHandle(self._process)
+            self._process = None
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
+def _proc_group_exists(pgid, proc_root='/proc'):
+    """Return live membership, or None when proc could not be enumerated."""
+    try:
+        with os.scandir(proc_root) as entries:
+            pids = [entry.name for entry in entries if entry.name.isdecimal()]
+    except OSError:
+        return None
+    for pid in pids:
+        try:
+            text = (Path(proc_root) / pid / 'stat').read_text(
+                encoding='utf-8', errors='replace')
+        except (FileNotFoundError, ProcessLookupError):
+            continue  # The process exited during enumeration.
+        except OSError:
+            return None
+        try:
+            # comm may contain spaces or parentheses; state starts after ') '.
+            fields = text.rpartition(') ')[2].split()
+            state, member_pgid = fields[0], int(fields[2])
+        except (IndexError, ValueError):
+            return None
+        if member_pgid == pgid and state not in ('Z', 'X'):
+            return True
+    return False
+
+
+def _ps_group_exists(pgid):
+    """Portable POSIX enumeration; zombies are exited, not live members."""
+    try:
+        result = subprocess.run(['ps', '-eo', 'pid=,stat=,pgid='], check=True,
+                                capture_output=True, text=True, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    try:
+        for line in result.stdout.splitlines():
+            _pid, state, member_pgid = line.split()
+            if int(member_pgid) == pgid and state[0] not in ('Z', 'X'):
+                return True
+    except (IndexError, ValueError):
+        return None
+    return False
+
+
+def _posix_group_exists(pgid, proc_root='/proc'):
+    """killpg(0) also succeeds for zombies, so enumerate live members first."""
+    if sys.platform.startswith('linux') and Path(proc_root).is_dir():
+        exists = _proc_group_exists(pgid, proc_root)
+        if exists is not None:
+            return exists
+    exists = _ps_group_exists(pgid)
+    if exists is not None:
+        return exists
+    # Unknown platform/enumeration support: preserve the conservative probe.
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def _cleanup_posix_descendants(pgid):
+    detected = _posix_group_exists(pgid)
+    if not detected:
+        return False, True
+    try:
+        os.killpg(pgid, signal.SIGTERM)
+    except ProcessLookupError:
+        return True, True
+    except OSError:
+        return True, False
+    deadline = time.monotonic() + 1
+    while _posix_group_exists(pgid) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    if not _posix_group_exists(pgid):
+        return True, True
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+    except ProcessLookupError:
+        return True, True
+    except OSError:
+        return True, False
+    deadline = time.monotonic() + 2
+    while _posix_group_exists(pgid) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return True, not _posix_group_exists(pgid)
+
+
 def audit_resume(factory: str, *, factory_config=None, steps=8, split=4, seed=7,
                  restart_seed=991, timeout=120, max_tensor_bytes=67108864,
                  max_leaves=20000, max_trace_leaves=200000,
@@ -382,7 +694,7 @@ def audit_resume(factory: str, *, factory_config=None, steps=8, split=4, seed=7,
                            'scope': 'deterministic CPU eager; whole optimizer steps; observed state only',
                            'limitations': ['finite horizon is not a proof of future equivalence',
                                            'observers must be pure; non-RNG side effects are not certified',
-                                           'no CUDA, distributed, AMP, compiled graphs or user subprocesses']},
+                                           'no CUDA, distributed, AMP, compiled graphs or user-subprocess audit; owned descendant cleanup is not a sandbox']},
               'error': None}
     root = None
     inspection_history = []
@@ -408,11 +720,16 @@ def audit_resume(factory: str, *, factory_config=None, steps=8, split=4, seed=7,
         job_path.write_bytes(payload)
         worker = {'role': role, 'token': token, 'pid': None, 'exit_code': None}
         report['workers'].append(worker)
+        child = None
         try:
             executable, environment = _python_launch()
-            child = subprocess.Popen([executable, '-m', 'resumetrace._worker', str(job_path)],
-                                     env=environment, stdin=subprocess.DEVNULL,
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            command = [executable, '-m', 'resumetrace._worker', str(job_path)]
+            if os.name == 'nt':
+                child = _WindowsOwnedProcess(command, environment)
+            else:
+                child = subprocess.Popen(command, env=environment, stdin=subprocess.DEVNULL,
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                         start_new_session=True)
         except OSError:
             raise _Failure(role, 'worker_start', 'OSError') from None
         worker['pid'] = child.pid
@@ -422,9 +739,27 @@ def audit_resume(factory: str, *, factory_config=None, steps=8, split=4, seed=7,
             except subprocess.TimeoutExpired:
                 raise _Failure(role, 'worker_timeout', 'TimeoutError') from None
         finally:
-            if child.poll() is None:
-                child.kill()
-            worker['exit_code'] = child.wait()
+            termination_error = None
+            try:
+                if child.poll() is None:
+                    child.kill()
+                worker['exit_code'] = child.wait()
+            except OSError as error:
+                # A Windows exit race can still fail kill/wait. Always attempt
+                # Job Object cleanup before propagating that termination error.
+                termination_error = error
+            try:
+                if os.name == 'nt':
+                    descendant_detected, cleanup_verified = child.cleanup_descendants()
+                else:
+                    descendant_detected, cleanup_verified = _cleanup_posix_descendants(child.pid)
+                if descendant_detected and not cleanup_verified:
+                    raise _Failure(role, 'cleanup_unverified', 'OSError')
+            finally:
+                if os.name == 'nt':
+                    child.close()
+            if termination_error is not None:
+                raise termination_error
         if child.returncode != 0:
             raise _Failure(role, 'worker_exit', 'RuntimeError')
         try:
