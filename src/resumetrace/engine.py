@@ -519,8 +519,16 @@ class _WindowsOwnedProcess:
         return self.returncode
 
     def kill(self):
-        if self.poll() is None and not self._kernel32.TerminateProcess(self._process, 1):
-            raise _windows_os_error('TerminateProcess')
+        if self.poll() is not None:
+            return
+        if self._kernel32.TerminateProcess(self._process, 1):
+            return
+        error = _windows_os_error('TerminateProcess')
+        # The process may have exited between the first poll and termination.
+        # A failed terminate is success only when the process is confirmed gone.
+        if self.poll() is not None:
+            return
+        raise error
 
     def _active_processes(self):
         information = _JOBOBJECT_BASIC_ACCOUNTING_INFORMATION()
@@ -571,7 +579,59 @@ class _WindowsOwnedProcess:
             pass
 
 
-def _posix_group_exists(pgid):
+def _proc_group_exists(pgid, proc_root='/proc'):
+    """Return live membership, or None when proc could not be enumerated."""
+    try:
+        with os.scandir(proc_root) as entries:
+            pids = [entry.name for entry in entries if entry.name.isdecimal()]
+    except OSError:
+        return None
+    for pid in pids:
+        try:
+            text = (Path(proc_root) / pid / 'stat').read_text(
+                encoding='utf-8', errors='replace')
+        except (FileNotFoundError, ProcessLookupError):
+            continue  # The process exited during enumeration.
+        except OSError:
+            return None
+        try:
+            # comm may contain spaces or parentheses; state starts after ') '.
+            fields = text.rpartition(') ')[2].split()
+            state, member_pgid = fields[0], int(fields[2])
+        except (IndexError, ValueError):
+            return None
+        if member_pgid == pgid and state not in ('Z', 'X'):
+            return True
+    return False
+
+
+def _ps_group_exists(pgid):
+    """Portable POSIX enumeration; zombies are exited, not live members."""
+    try:
+        result = subprocess.run(['ps', '-eo', 'pid=,stat=,pgid='], check=True,
+                                capture_output=True, text=True, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    try:
+        for line in result.stdout.splitlines():
+            _pid, state, member_pgid = line.split()
+            if int(member_pgid) == pgid and state[0] not in ('Z', 'X'):
+                return True
+    except (IndexError, ValueError):
+        return None
+    return False
+
+
+def _posix_group_exists(pgid, proc_root='/proc'):
+    """killpg(0) also succeeds for zombies, so enumerate live members first."""
+    if sys.platform.startswith('linux') and Path(proc_root).is_dir():
+        exists = _proc_group_exists(pgid, proc_root)
+        if exists is not None:
+            return exists
+    exists = _ps_group_exists(pgid)
+    if exists is not None:
+        return exists
+    # Unknown platform/enumeration support: preserve the conservative probe.
     try:
         os.killpg(pgid, 0)
     except ProcessLookupError:
@@ -680,10 +740,16 @@ def audit_resume(factory: str, *, factory_config=None, steps=8, split=4, seed=7,
             except subprocess.TimeoutExpired:
                 raise _Failure(role, 'worker_timeout', 'TimeoutError') from None
         finally:
+            termination_error = None
             try:
                 if child.poll() is None:
                     child.kill()
                 worker['exit_code'] = child.wait()
+            except OSError as error:
+                # A Windows exit race can still fail kill/wait. Always attempt
+                # Job Object cleanup before propagating that termination error.
+                termination_error = error
+            try:
                 if os.name == 'nt':
                     descendant_detected, cleanup_verified = child.cleanup_descendants()
                 else:
@@ -693,6 +759,8 @@ def audit_resume(factory: str, *, factory_config=None, steps=8, split=4, seed=7,
             finally:
                 if os.name == 'nt':
                     child.close()
+            if termination_error is not None:
+                raise termination_error
         if child.returncode != 0:
             raise _Failure(role, 'worker_exit', 'RuntimeError')
         try:
