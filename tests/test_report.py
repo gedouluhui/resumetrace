@@ -12,8 +12,14 @@ from resumetrace.report import render_html, write_reports
 def sample_report():
     return {
         'schema_version': 1, 'status': 'DRIFT',
-        'configuration': {'steps': 8, 'split': 4, 'seed': 7, 'restart_seed': 991},
-        'environment': {'python': '3.12', 'pytorch': '2.12'},
+        'configuration': {
+            'factory': 'tests.fixtures.sessions:make', 'steps': 8, 'split': 4,
+            'seed': 7, 'restart_seed': 991, 'timeout': 120,
+            'max_tensor_bytes': 67108864, 'max_leaves': 20000,
+            'max_trace_leaves': 200000, 'max_checkpoint_bytes': 67108864,
+            'factory_config_sha256': 'a' * 64,
+        },
+        'environment': {'python': '3.12', 'pytorch': '2.12', 'numpy': '2.4', 'os': 'Windows'},
         'control': {'status': 'PASS', 'steps_checked': 8},
         'workers': [{'role': role, 'pid': index + 100, 'exit_code': 0, 'token': str(index) * 32}
                     for index, role in enumerate(('reference', 'control', 'prefix', 'resume'))],

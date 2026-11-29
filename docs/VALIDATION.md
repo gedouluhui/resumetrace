@@ -1,6 +1,12 @@
-# Validation record — experimental v0.2.2
+# Validation record — experimental v0.2.3
 
-Current source is 0.2.2. The 0.2.1 record below is retained as historical evidence.
+Current source is 0.2.3. Earlier records below are retained as historical evidence.
+
+## 0.2.3 release gate
+
+The scaffold and packaged-schema changes passed the full discovered suite on Windows/Python 3.12.3: **121 tests run, 120 passed and one existing Windows symlink-permission skip** in 917.287 seconds. The run includes real four-process healthy and intentionally corrupted generated projects, report validation, dependency/process cleanup and the existing numerical oracles. A final focused scaffold/schema run passed **11 tests** after pinning the generated install source to the `v0.2.3` GitHub Release tarball. Documentation validation passed for eight files and twelve local links.
+
+The wheel and sdist built successfully. A clean external target installed the wheel without dependencies, generated exactly three project files, loaded the packaged schema, and rejected an invalid report with `ReportValidationError`. This verifies packaged resources and the offline boundary; it is not a claim that the generated workflow has run on GitHub or that the Release tarball existed before publication.
 
 ## 0.2.2 release gate
 

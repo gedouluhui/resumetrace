@@ -6,7 +6,7 @@
 
 ResumeTrace runs your training code in fresh Python interpreters and compares uninterrupted training with save → exit → reconstruct → resume. It re-enters your data pipeline instead of feeding both runs a cached list of batches.
 
-CPU-only, local, no model downloads or API keys. Version **0.2.2** adds reproducible lower/upper dependency lanes, Windows Job Object and POSIX process-group cleanup, zombie-aware verification, and immutable CI/Pages Actions. The earlier RNG evidence contract remains enforced. The release is still a pre-release: there is no independent whole-project approval. Exact equality in a finite observed domain is not a universal reproducibility guarantee.
+CPU-only, local, no model downloads or API keys. Version **0.2.3** adds reproducible lower/upper dependency lanes, Windows Job Object and POSIX process-group cleanup, zombie-aware verification, and immutable CI/Pages Actions. The current source line also adds an editable offline experiment generator, a packaged report JSON Schema with CLI/API validation, and end-to-end generated-project controls. The earlier RNG evidence contract remains enforced. The release is still a pre-release: there is no independent whole-project approval. Exact equality in a finite observed domain is not a universal reproducibility guarantee.
 
 [Open the recorded demo](https://gedouluhui.github.io/resumetrace/) · [中文快速开始](README.zh-CN.md) · [Integration example](examples/custom_training.py) · [Architecture](docs/ARCHITECTURE.md) · [Validation and review limits](docs/VALIDATION.md)
 
@@ -38,6 +38,33 @@ Open `drift.html` in your browser. The report is one offline file: process seque
 Other demonstration faults: `optimizer`, `rng`, `cursor`, `scheduler`. Choose `--steps` and `--split`; default is eight steps, checkpoint after four. Existing reports are preserved unless you explicitly pass `--force`.
 
 This project is not claimed to be published on PyPI. Install the checked-out source or a release wheel, not a guessed registry package.
+
+## Generate an editable cold-resume experiment
+
+From an installed ResumeTrace checkout, create a complete tiny project in an empty output directory:
+
+```bash
+python -m resumetrace init --output my-resume-experiment
+cd my-resume-experiment
+
+# Dependencies are explicit; install CPU PyTorch first, then the manifest.
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r requirements.txt
+
+# Expected: PASS (exit 0).
+python -m resumetrace audit experiment:make_session --steps 4 --split 2 \
+  --json healthy.json --html healthy.html
+python -m resumetrace validate-report healthy.json
+
+# Expected: DRIFT (exit 1), because scheduler state is intentionally omitted.
+python -m resumetrace audit experiment:make_session --config '{"break_resume":true}' \
+  --steps 4 --split 2 --json broken.json --html broken.html
+python -m resumetrace validate-report broken.json
+```
+
+The generator creates exactly three editable files: `experiment.py`, `requirements.txt`, and `.github/workflows/resume.yml`. The factory performs real local CPU training and checkpoints model, optimizer, scheduler, data cursor, and Python/NumPy/Torch RNG state. It synthesizes its tiny dataset in memory: there are no data/model downloads, API keys, telemetry, or hidden runtime dependencies. Replace the factory with your own callbacks rather than treating the example as a checkpoint manager.
+
+The generated workflow installs the declared dependencies, runs both the healthy and intentional-corruption controls, requires the broken run to exit 1, and uploads both reports. Every GitHub Action is pinned to a full commit SHA. `init` never overwrites a nonempty directory. The generated requirements install ResumeTrace from the immutable `v0.2.3` GitHub Release tarball rather than PyPI; if you maintain a fork, change that direct URL to your own immutable release before running the workflow.
 
 ## Use your actual training code
 
@@ -142,7 +169,14 @@ Tensor evidence contains shape, dtype, logical byte count and SHA-256; equality 
 
 Generic tensor fingerprints compare logical values, not strides, alias relationships or allocator state. The optional TorchSession adds a conservative storage-overlap rejection step; it does not redefine the generic value contract. There is no tolerance tuning. Checkpoint hashes identify the observed bytes; they do not authenticate their origin. Relative checkpoint names and factory configuration are hashed rather than echoed. Hashing is not anonymization: predictable inputs may still be guessed, so review reports before sharing.
 
-The JSON report is machine-readable (`schema_version: 1`). Difference details are bounded and include a full difference count. Each output file is published atomically, but writing JSON and HTML to separate destinations is not a cross-file transaction. Observation names and user-provided numeric metrics are your own disclosure boundary: do not use them for secrets.
+The JSON report is machine-readable (`schema_version: 1`). Validate a saved report against the Draft 2020-12 schema packaged with the installed library:
+
+```bash
+python -m resumetrace validate-report normal.json
+# VALID on success; exit 0. Malformed or schema-invalid evidence exits 2.
+```
+
+The same offline check is available as `resumetrace.validate_report(report)`. It returns the report unchanged or raises `ReportValidationError` with JSON-pointer paths; it never fetches a schema over the network. Difference details are bounded and include a full difference count. Each output file is published atomically, but writing JSON and HTML to separate destinations is not a cross-file transaction. Observation names and user-provided numeric metrics are your own disclosure boundary: do not use them for secrets.
 
 ## Limits to take seriously
 
@@ -199,11 +233,22 @@ python -m resumetrace demo --fault process-cache --json drift.json --html drift.
 ```
 Expected: The lost process-global optimizer state is reported as DRIFT and exits 1.
 
+### Generate your own experiment
+```sh
+python -m resumetrace init --output my-resume-experiment
+cd my-resume-experiment
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r requirements.txt
+python -m resumetrace audit experiment:make_session --steps 4 --split 2 --json healthy.json
+python -m resumetrace validate-report healthy.json
+```
+Expected: a real four-process PASS and `VALID`. Run with `--config '{"break_resume":true}'` to verify the intentional scheduler-state corruption is detected as DRIFT (exit 1). The generated workflow uses immutable action pins and the installed ResumeTrace package.
+
 ### Evidence and coverage boundaries
-Evidence includes four real Python processes, a repeated continuous control, data-pipeline re-entry, optimizer/scheduler/RNG/cursor observations, strict RNG-format validation, and 101 local tests. Exact equality is limited to the observed finite domain and deterministic CPU eager mode; it is not a universal reproducibility guarantee.
+Evidence includes four real Python processes, a repeated continuous control, data-pipeline re-entry, optimizer/scheduler/RNG/cursor observations, strict RNG-format validation, and 121 local tests. Exact equality is limited to the observed finite domain and deterministic CPU eager mode; it is not a universal reproducibility guarantee.
 
 ### Support status
-Version 0.2.2 supports Python 3.10+ with CPU PyTorch. It remains a pre-release with no independent whole-project approval. The documented route is source or a release wheel, not a guessed PyPI package. Maintenance is best-effort with no SLA.
+Version 0.2.3 supports Python 3.10+ with CPU PyTorch. It remains a pre-release with no independent whole-project approval. The documented route is source or a release wheel, not a guessed PyPI package. Maintenance is best-effort with no SLA.
 
 ### Limitations
 GPU, distributed training, AMP, compiled graphs, background threads, multiprocessing data loaders, custom optimizers, and many alias/layout cases are outside this release. Callbacks are trusted code and can cause arbitrary side effects; budgets are not process-RSS caps.

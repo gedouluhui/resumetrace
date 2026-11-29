@@ -1,10 +1,15 @@
 # Changelog
 
 
-## Unreleased
+## 0.2.3 — 2026-11-30
 
+- Generate editable offline cold-resume experiments with real CPU training, intentional checkpoint corruption controls, and a pinned GitHub Actions workflow.
+- Package a Draft 2020-12 report schema with offline CLI/API validation and JSON-pointer errors.
+- Install the generated experiment's ResumeTrace dependency from an immutable GitHub Release tarball instead of a nonexistent PyPI package.
 - Pin fixed Python 3.10/3.12 Ubuntu jobs to Ubuntu 24.04 so the exact toolchain remains available as `ubuntu-latest` advances.
 - Re-poll Windows process exit before formatting a failed termination error, keeping the race regression portable to POSIX CI hosts.
+
+## Unreleased
 
 ## 0.2.2 — 2026-11-28
 
