@@ -6,3 +6,4 @@ numpy==1.24.0; python_version == '3.10'
 # Upper tested dependency pair: Linux and Windows / Python 3.12.3.
 torch==2.12.0+cpu; python_version == '3.12'
 numpy==2.4.6; python_version == '3.12'
+jsonschema==4.23.0

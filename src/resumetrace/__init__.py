@@ -4,9 +4,10 @@ from typing import Mapping, Protocol
 
 from .engine import audit_resume
 from .torch_observer import TorchSession
+from .validation import ReportValidationError, validate_report
 
-__version__ = '0.2.2'
-__all__ = ['TrainingSession', 'audit_resume', 'TorchSession']
+__version__ = '0.2.3'
+__all__ = ['ReportValidationError', 'TrainingSession', 'audit_resume', 'TorchSession', 'validate_report']
 
 
 class TrainingSession(Protocol):

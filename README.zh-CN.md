@@ -4,7 +4,7 @@
 
 不是换一个 Python 对象，而是实际启动新解释器，比较连续训练与“保存 → 退出进程 → 重建 → 恢复”的差异。训练数据由你的训练代码重新读取，工具不会预先缓存一批数据喂给两边。
 
-**0.2.2** 新增可复现的高／低依赖矩阵、Windows Job Object 与 POSIX 进程组清理、僵尸进程感知核验，以及不可变 CI/Pages Action；此前 RNG 证据契约继续有效。仍为预发行版，没有整仓独立终审。仅支持 CPU eager、小型确定性训练测试；不证明模型质量、收敛效果、未来步骤或未观测状态正确。无需 GPU、模型下载或 API key。
+**0.2.3** 新增可编辑的离线冷恢复实验生成器、随包分发的报告 JSON Schema 与 CLI/API 校验，以及生成项目的端到端对照；此前可复现依赖矩阵、Windows Job Object 与 POSIX 进程组清理继续有效。仍为预发行版，没有整仓独立终审。仅支持 CPU eager、小型确定性训练测试；不证明模型质量、收敛效果、未来步骤或未观测状态正确。无需 GPU、模型下载或 API key。
 
 [免安装查看真实演示](https://gedouluhui.github.io/resumetrace/) · [验收与审查限制](docs/VALIDATION.md)
 
@@ -24,6 +24,27 @@ python -m resumetrace demo --fault process-cache --json drift.json --html drift.
 `process-cache` 使用真实小模型、Dropout、AdamW 和数据游标：故意把优化器状态放在模块全局字典，而不是 checkpoint。相同进程中重建对象可能成功，新进程则丢失这份状态。另有 `optimizer`、`rng`、`cursor`、`scheduler` 故障可选。
 
 一个容易忽略的反例：scheduler 周期和断点对齐时，即使恢复错了，后面的 loss 仍可能一样。因此工具还要比较参数、优化器、随机数和显式声明的状态，不能只看 loss。
+
+## 生成可编辑的冷恢复实验
+
+在已安装 ResumeTrace 的环境中，把一个完整的小项目生成到空目录：
+
+```bash
+python -m resumetrace init --output my-resume-experiment
+cd my-resume-experiment
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r requirements.txt
+
+# 预期 PASS，退出码 0
+python -m resumetrace audit experiment:make_session --steps 4 --split 2 --json healthy.json --html healthy.html
+python -m resumetrace validate-report healthy.json
+
+# 预期 DRIFT，退出码 1：故意遗漏 scheduler 状态
+python -m resumetrace audit experiment:make_session --config '{"break_resume":true}' --steps 4 --split 2 --json broken.json --html broken.html
+python -m resumetrace validate-report broken.json
+```
+
+生成器只创建三个可编辑文件：`experiment.py`、`requirements.txt` 和 `.github/workflows/resume.yml`。实验在内存中合成小型数据，执行真实 CPU 训练，并保存模型、优化器、scheduler、数据游标和 Python/NumPy/Torch RNG 状态；不下载数据或模型，不使用 API key、遥测或隐藏运行依赖。生成工作流安装依赖、运行正常与故意损坏两组对照，要求损坏组退出 1，并上传两份报告；所有 Action 都固定到完整提交 SHA。`init` 不覆盖非空目录。依赖清单从固定的 `v0.2.3` GitHub Release tarball 安装 ResumeTrace，而不是从不存在的 PyPI 包安装；维护分叉时请改成自己的不可变发行地址。
 
 ## 接入你自己的训练
 
@@ -79,6 +100,15 @@ python -m resumetrace audit examples.guarded_training:make_session --config '{"f
 
 ## 如何判读
 
+JSON 报告使用 `schema_version: 1`。可用随安装包分发的 Draft 2020-12 schema 离线校验：
+
+```bash
+python -m resumetrace validate-report normal.json
+# 成功输出 VALID，退出码 0；结构不符合 schema 时退出码 2
+```
+
+Python API 为 `resumetrace.validate_report(report)`：合法时原样返回报告，否则抛出带 JSON Pointer 路径的 `ReportValidationError`。校验不访问网络。每个输出文件单独原子发布，但 JSON 与 HTML 的跨文件发布不是事务。观察名称和用户提供的数值指标由你决定披露边界，不要在其中放秘密。
+
 | 状态 | 含义 | CLI退出码 |
 |---|---|---:|
 | PASS | 确定性对照、保存前前缀、恢复边界和所测后续步骤都精确匹配 | 0 |
@@ -125,7 +155,7 @@ python -m resumetrace demo --fault process-cache --json drift.json --html drift.
 证据包括四个真实 Python 进程、重复连续对照、数据管线重新进入、优化器/调度器/RNG/游标观察、严格 RNG 格式校验和 101 项本地测试。精确相等仅限于观察到的有限域和确定性 CPU eager 模式，不是通用可复现性保证。
 
 ### 支持状态
-版本 0.2.2 支持 Python 3.10+ 和 CPU PyTorch。它仍是预发布版本，没有独立全项目批准。文档路径是源码或发布 wheel，不是猜测的 PyPI 包。维护为尽力而为，不提供 SLA。
+版本 0.2.3 支持 Python 3.10+ 和 CPU PyTorch。它仍是预发布版本，没有独立全项目批准。文档路径是源码或发布 wheel，不是猜测的 PyPI 包。维护为尽力而为，不提供 SLA。
 
 ### 限制
 此版本不支持 GPU、分布式训练、AMP、编译图、后台线程、多进程数据加载器、自定义优化器和许多别名/布局情况。回调是受信任代码，可能产生任意副作用；预算不是进程 RSS 上限。

@@ -1,0 +1,37 @@
+name: Cold resume experiment
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  cold-resume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install declared CPU dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "torch>=2.4,<3" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt
+      - name: Verify healthy cold resume
+        run: python -m resumetrace audit experiment:make_session --steps 4 --split 2 --json healthy.json --html healthy.html
+      - name: Verify intentional checkpoint corruption is detected
+        run: |
+          set +e
+          python -m resumetrace audit experiment:make_session --config '{"break_resume":true}' --steps 4 --split 2 --json broken.json --html broken.html
+          code=$?
+          set -e
+          test "$code" -eq 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cold-resume-evidence
+          path: |
+            healthy.json
+            healthy.html
+            broken.json
+            broken.html

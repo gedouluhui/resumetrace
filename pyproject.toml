@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "resumetrace"
-version = "0.2.2"
+version = "0.2.3"
 description = "Cold-process differential tests for PyTorch checkpoint continuation"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{name = "gedouluhui"}]
-dependencies = ["torch>=2.4,<3", "numpy>=1.24,<3"]
+dependencies = ["torch>=2.4,<3", "numpy>=1.24,<3", "jsonschema>=4.18,<5"]
 keywords = ["pytorch", "checkpoint", "reproducibility", "testing", "machine-learning"]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -33,3 +33,6 @@ resumetrace = "resumetrace.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["resumetrace*"]
+
+[tool.setuptools.package-data]
+resumetrace = ["schemas/*.json", "templates/*.tmpl"]

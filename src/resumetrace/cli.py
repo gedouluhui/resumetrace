@@ -11,6 +11,10 @@ import sys
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog='resumetrace', description='Test checkpoint continuation across real Python process exits.')
     commands = parser.add_subparsers(dest='command', required=True)
+    init = commands.add_parser('init', help='Generate an editable offline cold-resume experiment')
+    init.add_argument('--output', type=Path, required=True, help='Empty output directory')
+    validate = commands.add_parser('validate-report', help='Validate a JSON report against the packaged schema')
+    validate.add_argument('report', type=Path, help='Schema-v1 JSON report')
     demo = commands.add_parser('demo', help='Run the included small CPU training job')
     demo.add_argument('--fault', default='none', choices=('none', 'optimizer', 'rng', 'cursor', 'scheduler', 'process-cache'))
     audit = commands.add_parser('audit', help='Run your trusted importable module:function training factory')
@@ -70,6 +74,20 @@ def _prepare(args):
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        if args.command == 'init':
+            from .scaffold import init_experiment
+            paths = init_experiment(args.output)
+            output = args.output.expanduser().absolute()
+            print(f'Created cold-resume experiment in {output}')
+            for path in paths:
+                print(f'  {path.relative_to(output)}')
+            return 0
+        if args.command == 'validate-report':
+            from .engine import _read_json
+            from .validation import validate_report
+            validate_report(_read_json(args.report, 67108864))
+            print(f'VALID: {args.report}')
+            return 0
         factory, config = _prepare(args)
         from .engine import audit_resume
         from .report import write_reports
