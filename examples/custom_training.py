@@ -5,8 +5,8 @@ python -m resumetrace audit examples.custom_training:make_session --steps 6 --sp
 This is trusted training code. Replace these four methods with your own code;
 do not replace your production save/load with a "fixed" audit-only checkpoint.
 """
-from pathlib import Path
 import random
+from pathlib import Path
 
 import numpy as np
 import torch

@@ -5,8 +5,8 @@ import html
 import json
 import math
 import os
-from pathlib import Path
 import tempfile
+from pathlib import Path
 
 _STYLE = """
 :root{color-scheme:light;--paper:#eff3fa;--ink:#1a2437;--muted:#536178;--blue:#2459bf;--purple:#6755ad;--red:#b94035;--line:#d7dfed;--white:#fff}

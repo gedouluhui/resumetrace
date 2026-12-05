@@ -10,7 +10,6 @@ import torch
 
 from resumetrace import audit_resume, engine
 
-
 FACTORY = 'tests.fixtures.rng_only:make'
 
 
@@ -143,7 +142,7 @@ class GlobalRngTests(unittest.TestCase):
 
         def python_short_state(state):
             prefix = '$/s:global_rng/s:python/t:1'
-            removed = prefix + '/t:%d' % (state[prefix]['length'] - 1)
+            removed = f"{prefix}/t:{state[prefix]['length'] - 1}"
             del state[removed]
             state[prefix]['length'] -= 1
 

@@ -2,20 +2,18 @@
 import copy
 import json
 import os
-from pathlib import Path
 import random
 import stat
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
 import torch
 
-from resumetrace import audit_resume
-from resumetrace import engine
-
+from resumetrace import audit_resume, engine
 
 FACTORY = 'tests.fixtures.sessions:make'
 

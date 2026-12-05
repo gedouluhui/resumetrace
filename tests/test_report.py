@@ -2,9 +2,9 @@
 import json
 import math
 import re
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 from resumetrace.report import render_html, write_reports
 

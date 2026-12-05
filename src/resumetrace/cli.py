@@ -4,8 +4,8 @@ from __future__ import annotations
 import argparse
 import json
 import math
-from pathlib import Path
 import sys
+from pathlib import Path
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -103,6 +103,6 @@ def main(argv=None) -> int:
     suffix = f' | first divergence: {first["phase"]} at step {first["step"]}' if first else ''
     print(f'{status}{suffix}')
     if result.get('error'):
-        error = result['error']
-        print(f'Comparison invalid: {error.get("stage", "unknown")} / {error.get("reason", "execution_error")}', file=sys.stderr)
+        failure = result['error']
+        print(f'Comparison invalid: {failure.get("stage", "unknown")} / {failure.get("reason", "execution_error")}', file=sys.stderr)
     return {'PASS': 0, 'DRIFT': 1, 'INVALID': 2}[status]

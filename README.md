@@ -1,12 +1,18 @@
 # ResumeTrace
 
+[![CI](https://github.com/gedouluhui/resumetrace/actions/workflows/ci.yml/badge.svg)](https://github.com/gedouluhui/resumetrace/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/tag/gedouluhui/resumetrace?label=release&sort=semver)](https://github.com/gedouluhui/resumetrace/releases)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://github.com/gedouluhui/resumetrace/blob/main/pyproject.toml)
+[![License](https://img.shields.io/github/license/gedouluhui/resumetrace)](LICENSE)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/gedouluhui/resumetrace/badge)](https://securityscorecards.dev/viewer/?uri=github.com/gedouluhui/resumetrace)
+
 [![Continuation tests](https://github.com/gedouluhui/resumetrace/actions/workflows/ci.yml/badge.svg)](https://github.com/gedouluhui/resumetrace/actions/workflows/ci.yml)
 
 **Does your checkpoint survive a real process exit?**
 
 ResumeTrace runs your training code in fresh Python interpreters and compares uninterrupted training with save → exit → reconstruct → resume. It re-enters your data pipeline instead of feeding both runs a cached list of batches.
 
-CPU-only, local, no model downloads or API keys. Version **0.2.3** adds reproducible lower/upper dependency lanes, Windows Job Object and POSIX process-group cleanup, zombie-aware verification, and immutable CI/Pages Actions. The current source line also adds an editable offline experiment generator, a packaged report JSON Schema with CLI/API validation, and end-to-end generated-project controls. The earlier RNG evidence contract remains enforced. The release is still a pre-release: there is no independent whole-project approval. Exact equality in a finite observed domain is not a universal reproducibility guarantee.
+CPU-only, local, no model downloads or API keys. Version **0.2.3** adds reproducible lower/upper dependency lanes, Windows Job Object and POSIX process-group cleanup, zombie-aware verification, and immutable CI/Pages Actions. The current source line also adds an editable offline experiment generator, a packaged report JSON Schema with CLI/API validation, and end-to-end generated-project controls. The earlier RNG evidence contract remains enforced. **Unreleased** adds an optional pytest fixture with attached JSON/HTML evidence and installed-wheel PASS/DRIFT/INVALID coverage. The release is still a pre-release: there is no independent whole-project approval. Exact equality in a finite observed domain is not a universal reproducibility guarantee.
 
 [Open the recorded demo](https://gedouluhui.github.io/resumetrace/) · [中文快速开始](README.zh-CN.md) · [Integration example](examples/custom_training.py) · [Architecture](docs/ARCHITECTURE.md) · [Validation and review limits](docs/VALIDATION.md)
 
@@ -102,6 +108,34 @@ assert result['status'] == 'PASS', result['first_divergence'] or result['error']
 The module must be importable by a fresh interpreter launched with the same Python executable, working directory and normal import environment. A notebook-local function, closure or object instance is not an importable factory. Your callbacks are trusted code: this tool is **not** an execution sandbox.
 
 Expose model parameters and buffers, optimizer state and parameter-group order, scheduler, training mode, private generators, sampler cursor and other relevant Python state. The harness also compares the default CPU RNGs. It cannot infer state hidden inside your application or validate data that changes outside the test.
+
+### Pytest integration (Unreleased)
+
+Install the optional integration, which includes pytest and pytest-html:
+
+```bash
+python -m pip install "resumetrace[pytest]"
+```
+
+The `resumetrace` fixture is auto-loaded and accepts `audit_resume` options through indirect parametrization:
+
+```python
+import pytest
+
+@pytest.mark.parametrize('resumetrace', [{
+    'factory': 'your_project.training:make_session',
+    'factory_config': {'experiment': 'tiny'},
+    'steps': 12,
+    'split': 5,
+}], indirect=True)
+def test_checkpoint_contract(resumetrace):
+    report = resumetrace.assert_pass()
+    assert report['control']['status'] == 'PASS'
+```
+
+`assert_pass()` fails with `first_divergence` for DRIFT or the structured `error` for INVALID; neither result is skipped. Use `assert_drift(phase='restore', step=5, paths=[...])` or `assert_invalid(reason='callback_error')` for intentional controls. Each helper returns the report, and repeated access runs the audit only once.
+
+Every run writes `resumetrace-<node-id-hash>.json` and `.html`. Files go to pytest's `tmp_path` by default; set `--resumetrace-report-dir DIR` to keep them elsewhere. pytest-html attaches both files when `--html=report.html` is used, and report sections retain their paths for other reporters.
 
 ## Optional: inspect the objects, not just checkpoint IDs
 
@@ -199,7 +233,7 @@ PyTorch references: [reproducibility](https://docs.pytorch.org/docs/stable/notes
 ## Develop and contribute
 
 ```bash
-python -m pip install -e .
+python -m pip install -e ".[pytest]"
 python -m unittest discover -s tests -v
 python -m pip install build
 python -m build

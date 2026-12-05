@@ -1,6 +1,12 @@
 # Changelog
 
 
+## 0.3.0 — 2026-12-05
+
+- Add the auto-loaded `resumetrace[pytest]` fixture with indirect parametrization, cached audits, and PASS/DRIFT/INVALID assertion helpers. Unexpected DRIFT and INVALID results fail with structured evidence instead of skipping.
+- Write per-test JSON and standalone HTML evidence and attach both files to pytest-html reports, with configurable output through `--resumetrace-report-dir`.
+- Add installed-wheel integration coverage for pytest entry-point discovery and all three verdicts, run tag CI for `v*`, and refresh the bilingual integration documentation without changing historical release records.
+
 ## 0.2.3 — 2026-11-30
 
 - Generate editable offline cold-resume experiments with real CPU training, intentional checkpoint corruption controls, and a pinned GitHub Actions workflow.
@@ -8,8 +14,6 @@
 - Install the generated experiment's ResumeTrace dependency from an immutable GitHub Release tarball instead of a nonexistent PyPI package.
 - Pin fixed Python 3.10/3.12 Ubuntu jobs to Ubuntu 24.04 so the exact toolchain remains available as `ubuntu-latest` advances.
 - Re-poll Windows process exit before formatting a failed termination error, keeping the race regression portable to POSIX CI hosts.
-
-## Unreleased
 
 ## 0.2.2 — 2026-11-28
 

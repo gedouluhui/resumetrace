@@ -4,7 +4,6 @@ from __future__ import annotations
 from importlib import resources
 from pathlib import Path
 
-
 _TEMPLATES = {
     Path('experiment.py'): 'experiment.py.tmpl',
     Path('requirements.txt'): 'requirements.txt.tmpl',
@@ -25,7 +24,7 @@ def init_experiment(output: str | Path) -> list[Path]:
             raise FileExistsError('output directory is not empty; choose a new directory')
 
     contents = {
-        relative: resources.files('resumetrace').joinpath('templates', template).read_text(encoding='utf-8')
+        relative: resources.files('resumetrace').joinpath('templates').joinpath(template).read_text(encoding='utf-8')
         for relative, template in _TEMPLATES.items()
     }
     created_files: list[Path] = []

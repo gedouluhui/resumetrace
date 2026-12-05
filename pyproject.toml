@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "resumetrace"
-version = "0.2.3"
+version = "0.3.0"
 description = "Cold-process differential tests for PyTorch checkpoint continuation"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -30,9 +30,43 @@ Issues = "https://github.com/gedouluhui/resumetrace/issues"
 [project.scripts]
 resumetrace = "resumetrace.cli:main"
 
+[project.optional-dependencies]
+pytest = ["pytest>=8,<10", "pytest-html>=4,<5"]
+
+[project.entry-points.pytest11]
+resumetrace = "resumetrace.pytest_plugin"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["resumetrace*"]
 
 [tool.setuptools.package-data]
+"*" = ["py.typed"]
 resumetrace = ["schemas/*.json", "templates/*.tmpl"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src"]
+exclude = [".venv", ".venv-verify", ".venv-*", "build", "dist"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+# E701/E702 are pure layout preferences about one-line `if x: return y` statements.
+# They are not enforced by large projects either, and rewriting them would bury the
+# real review signal under cosmetic churn.
+ignore = ["E701", "E702"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["resumetrace"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["src"]
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+no_implicit_optional = true
+check_untyped_defs = true
+ignore_missing_imports = true
+show_error_codes = true

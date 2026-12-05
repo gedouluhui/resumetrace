@@ -1,7 +1,7 @@
 """Exercise the documented user-integration example, not a mock."""
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 import torch
 from examples.custom_training import make_session

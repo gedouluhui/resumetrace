@@ -4,7 +4,7 @@
 
 不是换一个 Python 对象，而是实际启动新解释器，比较连续训练与“保存 → 退出进程 → 重建 → 恢复”的差异。训练数据由你的训练代码重新读取，工具不会预先缓存一批数据喂给两边。
 
-**0.2.3** 新增可编辑的离线冷恢复实验生成器、随包分发的报告 JSON Schema 与 CLI/API 校验，以及生成项目的端到端对照；此前可复现依赖矩阵、Windows Job Object 与 POSIX 进程组清理继续有效。仍为预发行版，没有整仓独立终审。仅支持 CPU eager、小型确定性训练测试；不证明模型质量、收敛效果、未来步骤或未观测状态正确。无需 GPU、模型下载或 API key。
+**0.2.3** 新增可编辑的离线冷恢复实验生成器、随包分发的报告 JSON Schema 与 CLI/API 校验，以及生成项目的端到端对照；此前可复现依赖矩阵、Windows Job Object 与 POSIX 进程组清理继续有效。**Unreleased** 新增可选 pytest fixture，可附带 JSON/HTML 证据，并用已安装 wheel 验证 PASS/DRIFT/INVALID。仍为预发行版，没有整仓独立终审。仅支持 CPU eager、小型确定性训练测试；不证明模型质量、收敛效果、未来步骤或未观测状态正确。无需 GPU、模型下载或 API key。
 
 [免安装查看真实演示](https://gedouluhui.github.io/resumetrace/) · [验收与审查限制](docs/VALIDATION.md)
 
@@ -70,6 +70,36 @@ assert result['status'] == 'PASS', result['first_divergence'] or result['error']
 ```
 
 必须是新解释器能导入的模块工厂；不支持 notebook 内局部函数、闭包或直接传对象。回调是你明确提供的可信代码，不是沙箱。请使用隔离的小型实验，不要接有生产写入副作用的任务。
+
+请暴露模型参数与 buffer、优化器状态与参数组顺序、scheduler、训练模式、私有 Generator、采样游标及其他相关 Python 状态。工具还会比较默认 CPU RNG，但无法推断应用隐藏状态或测试之外变化的数据。
+
+### Pytest 集成（Unreleased）
+
+安装可选依赖（包含 pytest 与 pytest-html）：
+
+```bash
+python -m pip install "resumetrace[pytest]"
+```
+
+`resumetrace` fixture 会自动加载，通过间接参数化接收 `audit_resume` 选项：
+
+```python
+import pytest
+
+@pytest.mark.parametrize('resumetrace', [{
+    'factory': 'your_project.training:make_session',
+    'factory_config': {'experiment': 'tiny'},
+    'steps': 12,
+    'split': 5,
+}], indirect=True)
+def test_checkpoint_contract(resumetrace):
+    report = resumetrace.assert_pass()
+    assert report['control']['status'] == 'PASS'
+```
+
+`assert_pass()` 遇到 DRIFT 会附带 `first_divergence` 失败，遇到 INVALID 会附带结构化 `error` 失败；两种情况都不会跳过。故意制造的对照可使用 `assert_drift(phase='restore', step=5, paths=[...])` 或 `assert_invalid(reason='callback_error')`。所有断言 helper 都返回报告，重复访问只运行一次审计。
+
+每次运行都会写入 `resumetrace-<node-id-hash>.json` 和 `.html`。默认放在 pytest 的 `tmp_path`；可用 `--resumetrace-report-dir DIR` 指定目录。使用 `--html=report.html` 时，pytest-html 会附带两个文件；其他报告器也会在 report section 中看到路径。
 
 ## 可选自动状态观察器
 
