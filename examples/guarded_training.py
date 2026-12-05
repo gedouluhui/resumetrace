@@ -9,8 +9,8 @@ The underlying training loop and checkpoint format remain unchanged.
 """
 import torch
 
-from resumetrace import TorchSession
 from examples.custom_training import RegressionSession
+from resumetrace import TorchSession
 
 
 class EducationalSession(RegressionSession):

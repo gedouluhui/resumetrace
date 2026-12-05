@@ -3,8 +3,8 @@
 This is not a sandbox. Only the declared, synchronously observed domain is
 checked; filesystem effects and unregistered Python state are not certified.
 """
-from collections import OrderedDict
 import random
+from collections import OrderedDict
 
 import numpy as np
 import torch
@@ -115,7 +115,7 @@ class TorchSession:
             # all earlier dimensions. Ambiguous layouts are rejected, not guessed.
             if tensor.numel():
                 span = 1
-                for stride, size in sorted((s, n) for s, n in zip(tensor.stride(), tensor.shape) if n > 1):
+                for stride, size in sorted((s, n) for s, n in zip(tensor.stride(), tensor.shape, strict=False) if n > 1):
                     if stride < span:
                         raise InspectionError('torch_inspection_unsupported')
                     span += (size - 1) * stride

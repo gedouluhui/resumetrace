@@ -67,7 +67,7 @@ def check(state, declared):
     _expect_scalar(state, base + '/s:python/t:0', 'int')
     _expect_container(state, base + '/s:python/t:1', 'tuple', declared['python_state_length'])
     for index in range(declared['python_state_length']):
-        _expect_scalar(state, base + '/s:python/t:1/t:%d' % index, 'int')
+        _expect_scalar(state, f'{base}/s:python/t:1/t:{index}', 'int')
     _expect_scalar(state, base + '/s:python/t:2', declared['python_gauss'])
 
     _expect_scalar(state, base + '/s:numpy/t:0', 'str')

@@ -1,17 +1,17 @@
 """Public JSON Schema validation API and command-line boundary tests."""
 import contextlib
 import copy
-from importlib import resources
 import io
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from importlib import resources
+from pathlib import Path
 
 from jsonschema import Draft202012Validator
+from tests.test_report import sample_report
 
 from resumetrace.cli import main
-from tests.test_report import sample_report
 
 
 class ReportValidationTests(unittest.TestCase):

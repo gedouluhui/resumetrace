@@ -2,13 +2,12 @@
 import atexit
 import json
 import os
-from pathlib import Path
 import random
 import time
+from pathlib import Path
 
 import numpy as np
 import torch
-
 
 # This evidence is produced at import time, not from a harness-provided verdict.
 _IMPORT_RANDOM = (random.random(), float(np.random.random()), float(torch.rand(())))

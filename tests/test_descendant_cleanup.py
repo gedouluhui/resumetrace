@@ -2,17 +2,15 @@
 import ctypes
 import json
 import os
-from pathlib import Path
 import signal
 import subprocess
-import sys
 import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
-from resumetrace import audit_resume
-from resumetrace import engine
+from resumetrace import audit_resume, engine
 
 
 def _pid_is_alive(pid):

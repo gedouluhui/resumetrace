@@ -2,9 +2,9 @@
 import hashlib
 import math
 import struct
+from typing import Any
 
 import torch
-
 
 _DTYPES = {torch.bool, torch.uint8, torch.int8, torch.int16, torch.int32,
            torch.int64, torch.float16, torch.bfloat16, torch.float32,
@@ -49,7 +49,7 @@ def fingerprint(value, *, max_tensor_bytes=67108864, max_leaves=20000):
     """
     _positive_int(max_tensor_bytes, 'tensor_bytes')
     _positive_int(max_leaves, 'leaves')
-    nodes = []
+    nodes: list[tuple[str, Any]] = []
     active = set()
     total_bytes = 0
 
@@ -117,7 +117,7 @@ def fingerprint(value, *, max_tensor_bytes=67108864, max_leaves=20000):
 
 def compare_fingerprints(expected: dict, actual: dict) -> dict:
     """Compare every path exactly; cap details, never the mismatch count."""
-    differences = []
+    differences: list[dict[str, object]] = []
     count = 0
     for path in sorted(expected.keys() | actual.keys()):
         if path not in expected or path not in actual or expected[path] != actual[path]:

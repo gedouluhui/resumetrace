@@ -1,10 +1,9 @@
 """Real object and mutation controls for the optional PyTorch adapter."""
-import copy
 import importlib.util
 import random
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -199,7 +198,7 @@ class TorchObserverTests(unittest.TestCase):
             parameter = session.model.left
             session.optimizer.state[parameter]['momentum_buffer'] = parameter.detach().clone()
             original = getattr(session, callback)
-            def mutate(*args):
+            def mutate(*args, original=original, session=session, parameter=parameter):
                 result = original(*args)
                 session.optimizer.state[parameter]['momentum_buffer'] = parameter.detach()
                 return result
@@ -229,7 +228,7 @@ class TorchObserverTests(unittest.TestCase):
             with torch.no_grad():
                 session.model.left.fill_(1)
             original = getattr(session, callback)
-            def mutate(*args):
+            def mutate(*args, original=original, session=session):
                 result = original(*args)
                 session.model.left.data = session.model.left.detach()[:1].expand(2)
                 return result

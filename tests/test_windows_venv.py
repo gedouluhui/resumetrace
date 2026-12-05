@@ -1,12 +1,12 @@
 """A real Windows venv redirector must not break strict worker PID validation."""
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
 import venv
+from pathlib import Path
 
 
 @unittest.skipUnless(sys.platform == 'win32', 'Windows venv redirector regression')

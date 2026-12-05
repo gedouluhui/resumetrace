@@ -1,6 +1,8 @@
 # Consolidation record: ResumeTrace, ResumeLedger, ResumeWitness
 
-Status: 2026-11-19. The owner chose a single public entry point for this topic —
+Status: historical consolidation decision recorded 2026-11-19. Current source is
+**0.2.3**; the versioned records below are retained as historical evidence. The
+owner chose a single public entry point for this topic —
 [ResumeTrace](https://github.com/gedouluhui/resumetrace). This document is the record of
 what that decision produced: what was adopted, what was not, and why.
 
@@ -14,7 +16,7 @@ choose between indistinguishable products.
 
 | Project | Where it lives now | State |
 |---|---|---|
-| ResumeTrace | public: https://github.com/gedouluhui/resumetrace | release candidate (0.2.2) |
+| ResumeTrace | public: https://github.com/gedouluhui/resumetrace | at consolidation: release candidate (0.2.2); current source: 0.2.3 |
 | ResumeLedger | `open-source-projects/resumeledger` (local only) | frozen candidate, not published |
 | ResumeWitness | `open-source-projects/resumewitness` (local only) | frozen candidate, not published |
 
@@ -53,8 +55,8 @@ failure modes cannot occur there. They remain documented in the candidates' own 
 
 ## How to verify this record
 
-- `python -m unittest discover -s tests -v` in this repository: 101 tests, 1 skipped
-  (Windows symlink permission).
+- Historical 0.2.1 verification command: `python -m unittest discover -s tests -v`
+  in this repository: 101 tests, 1 skipped (Windows symlink permission).
 - `test_parent_rejects_structurally_invalid_rng_from_real_worker` in
   `tests/test_global_rng.py` reproduces the review's counterexample from a captured real
   worker result.

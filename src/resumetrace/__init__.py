@@ -1,12 +1,13 @@
 """Cold-process checkpoint continuation auditing for deterministic CPU PyTorch."""
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Mapping, Protocol
+from typing import Protocol
 
 from .engine import audit_resume
 from .torch_observer import TorchSession
 from .validation import ReportValidationError, validate_report
 
-__version__ = '0.2.3'
+__version__ = '0.3.0'
 __all__ = ['ReportValidationError', 'TrainingSession', 'audit_resume', 'TorchSession', 'validate_report']
 
 
