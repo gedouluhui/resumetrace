@@ -410,7 +410,7 @@ class _JOBOBJECT_BASIC_ACCOUNTING_INFORMATION(ctypes.Structure):
 
 
 def _windows_os_error(action):
-    error = ctypes.get_last_error()
+    error = ctypes.get_last_error()  # type: ignore[attr-defined, unused-ignore]
     return OSError(error, f'{action}: {os.strerror(error)}')
 
 
@@ -418,7 +418,7 @@ class _WindowsOwnedProcess:
     """A suspended Windows child assigned to a kill-on-close Job Object."""
 
     def __init__(self, command, environment):
-        kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)  # type: ignore[attr-defined, unused-ignore]
         self._kernel32 = kernel32
         self._process: int | None = None
         kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
@@ -460,8 +460,8 @@ class _WindowsOwnedProcess:
             nul_fd = os.open(os.devnull, os.O_RDWR)
             os.set_inheritable(nul_fd, True)
             import msvcrt
-            nul_handle = msvcrt.get_osfhandle(nul_fd)
-            startup = subprocess.STARTUPINFO()
+            nul_handle = msvcrt.get_osfhandle(nul_fd)  # type: ignore[attr-defined, unused-ignore]
+            startup = subprocess.STARTUPINFO()  # type: ignore[attr-defined, unused-ignore]
             startup.dwFlags = 0x00000100  # STARTF_USESTDHANDLES
             startup.hStdInput = nul_handle
             startup.hStdOutput = nul_handle
@@ -469,7 +469,7 @@ class _WindowsOwnedProcess:
             startup.lpAttributeList = {'handle_list': [nul_handle]}
             import _winapi
             flags = 0x00000004 | 0x00000200 | 0x08000000
-            process, thread, pid, _ = _winapi.CreateProcess(
+            process, thread, pid, _ = _winapi.CreateProcess(  # type: ignore[attr-defined, unused-ignore]
                 os.fsdecode(command[0]), subprocess.list2cmdline(command), None, None,
                 True, flags, environment, None, startup)
             os.close(nul_fd)
@@ -641,7 +641,7 @@ def _posix_group_exists(pgid, proc_root='/proc'):
         return exists
     # Unknown platform/enumeration support: preserve the conservative probe.
     try:
-        os.killpg(pgid, 0)  # type: ignore[attr-defined]  # POSIX-only; this path never runs under os.name == 'nt'
+        os.killpg(pgid, 0)  # type: ignore[attr-defined, unused-ignore]  # POSIX-only; this path never runs under os.name == 'nt'
     except ProcessLookupError:
         return False
     except OSError:
@@ -654,7 +654,7 @@ def _cleanup_posix_descendants(pgid):
     if not detected:
         return False, True
     try:
-        os.killpg(pgid, signal.SIGTERM)  # type: ignore[attr-defined]  # POSIX-only; this path never runs under os.name == 'nt'
+        os.killpg(pgid, signal.SIGTERM)  # type: ignore[attr-defined, unused-ignore]  # POSIX-only; this path never runs under os.name == 'nt'
     except ProcessLookupError:
         return True, True
     except OSError:
@@ -665,7 +665,7 @@ def _cleanup_posix_descendants(pgid):
     if not _posix_group_exists(pgid):
         return True, True
     try:
-        os.killpg(pgid, signal.SIGKILL)  # type: ignore[attr-defined]  # POSIX-only; this path never runs under os.name == 'nt'
+        os.killpg(pgid, signal.SIGKILL)  # type: ignore[attr-defined, unused-ignore]  # POSIX-only; this path never runs under os.name == 'nt'
     except ProcessLookupError:
         return True, True
     except OSError:
