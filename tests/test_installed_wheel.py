@@ -10,6 +10,27 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _build_args(dist: Path) -> list[str]:
+    """Build isolated unless the local backend can read PEP 639 license metadata.
+
+    ``--no-isolation`` keeps the build offline, but it also forces the ambient
+    setuptools. Anything older than 77 rejects ``license = "MIT"`` with
+    "must be valid exactly by one definition", so fall back to an isolated build
+    that honours ``requires = ["setuptools>=77"]``.
+    """
+    args = [sys.executable, '-m', 'build', '--wheel', '--outdir', str(dist)]
+    try:
+        import setuptools
+
+        major, minor = (int(part) for part in setuptools.__version__.split('.')[:2])
+        modern = (major, minor) >= (77, 0)
+    except Exception:
+        modern = False
+    if modern:
+        args.append('--no-isolation')
+    return args
+
+
 class InstalledWheelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -17,7 +38,7 @@ class InstalledWheelTests(unittest.TestCase):
         cls.root = Path(cls.temporary.name)
         dist = cls.root / 'dist'
         build = subprocess.run(
-            [sys.executable, '-m', 'build', '--wheel', '--no-isolation', '--outdir', str(dist)],
+            _build_args(dist),
             cwd=ROOT, env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'},
             capture_output=True, text=True, timeout=300,
         )
