@@ -43,6 +43,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu -c constraints-ci.txt
           python -m pip install ".[pytest]" build -c constraints-ci.txt
+          # The tests build the wheel with --no-isolation, so the ambient backend must be
+          # able to read the PEP 639 `license` string declared in pyproject.toml.
+          python -m pip install "setuptools>=77" wheel
       - name: Test real training and process boundaries
         run: python -m unittest discover -s tests -v
       - name: Build distributions
