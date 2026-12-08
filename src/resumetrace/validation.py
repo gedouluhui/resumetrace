@@ -1,9 +1,9 @@
 """Validate ResumeTrace JSON evidence against the packaged report-v1 schema."""
 from __future__ import annotations
 
+import json
 from functools import lru_cache
 from importlib import resources
-import json
 from typing import Any
 
 from jsonschema import Draft202012Validator
@@ -24,7 +24,7 @@ class ReportValidationError(ValueError):
 @lru_cache(maxsize=1)
 def _validator() -> Draft202012Validator:
     schema = json.loads(resources.files('resumetrace').joinpath(
-        'schemas', 'report-v1.schema.json').read_text(encoding='utf-8'))
+        'schemas').joinpath('report-v1.schema.json').read_text(encoding='utf-8'))
     try:
         Draft202012Validator.check_schema(schema)
     except SchemaError as error:
@@ -48,8 +48,8 @@ def validate_report(report: Any) -> Any:
     except (TypeError, ValueError, OverflowError, RecursionError) as error:
         raise ReportValidationError(('/: report must contain only finite JSON values',)) from error
     errors = []
-    for error in _validator().iter_errors(report):
-        errors.append(f'{_path(error)}: {error.message}')
+    for issue in _validator().iter_errors(report):
+        errors.append(f'{_path(issue)}: {issue.message}')
         if len(errors) == 50:
             break
     if errors:

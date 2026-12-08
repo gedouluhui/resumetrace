@@ -3,16 +3,15 @@ import contextlib
 import io
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from resumetrace.cli import main
-
 
 ROOT = Path(__file__).resolve().parents[1]
 GENERATED_FILES = {
@@ -41,7 +40,7 @@ class InitTests(unittest.TestCase):
             self.assertNotIn('requests', source)
             self.assertNotIn('torch.hub', source)
             requirements = (output / 'requirements.txt').read_text(encoding='utf-8')
-            self.assertIn('resumetrace @ https://github.com/gedouluhui/resumetrace/archive/refs/tags/v0.2.3.tar.gz', requirements)
+            self.assertIn('resumetrace @ https://github.com/gedouluhui/resumetrace/archive/refs/tags/v0.3.0.tar.gz', requirements)
             self.assertNotIn('resumetrace>=', requirements)
             self.assertIn('torch>=2.4,<3', requirements)
             self.assertIn('numpy>=1.24,<3', requirements)

@@ -1,9 +1,9 @@
 """Actual training controls: these fail if persisted training state is omitted."""
 import copy
-from pathlib import Path
 import random
 import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -29,7 +29,7 @@ def assert_tree_equal(case, expected, actual):
             assert_tree_equal(case, expected[key], actual[key])
     elif isinstance(expected, (list, tuple)):
         case.assertEqual(len(expected), len(actual))
-        for left, right in zip(expected, actual):
+        for left, right in zip(expected, actual, strict=False):
             assert_tree_equal(case, left, right)
     else:
         case.assertEqual(expected, actual)

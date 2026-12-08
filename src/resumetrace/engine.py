@@ -1,12 +1,9 @@
 """Sequential cold-interpreter audit. No training objects cross this boundary."""
 import ctypes
-from ctypes import wintypes
 import hashlib
-from importlib.metadata import version
 import json
 import math
 import os
-from pathlib import Path
 import platform
 import re
 import shutil
@@ -17,12 +14,16 @@ import sys
 import tempfile
 import time
 import uuid
+from ctypes import wintypes
+from importlib.metadata import version
+from pathlib import Path
+from typing import Any, TypedDict
 
 from .fingerprint import DTYPE_SIZES, MAX_PATH, compare_fingerprints, escape, fingerprint
 from .rng_format import check as check_rng_format
 from .rng_format import templates as rng_templates
-from .torch_observer import REASONS as INSPECTION_REASONS, POLICIES
-
+from .torch_observer import POLICIES
+from .torch_observer import REASONS as INSPECTION_REASONS
 
 JOB_BYTES = 1048576
 RESULT_BYTES = 67108864
@@ -33,6 +34,12 @@ REASONS = {'callback_error', 'cleanup_unverified', 'invalid_state', 'invalid_met
 STAGES = {'setup', 'factory', 'step', 'observe', 'fingerprint', 'save', 'load', 'result'}
 TYPES = {'TypeError', 'ValueError', 'RuntimeError', 'OSError', 'MemoryError',
          'ImportError', 'AttributeError', 'TimeoutError', 'SystemExit', 'Exception'}
+
+
+class _CheckpointEntry(TypedDict):
+    path_sha256: str
+    bytes: int
+    sha256: str
 
 
 class _Failure(Exception):
@@ -146,7 +153,7 @@ def _validate_state(state, config):
     if type(state) is not dict or not 1 <= len(state) <= config['max_leaves'] or '$' not in state:
         raise ValueError('invalid_state')
     total = 0
-    children = {}
+    children: dict[str, list[str]] = {}
     for path, leaf in state.items():
         if type(path) is not str or len(path) > MAX_PATH or not path.startswith('$') or type(leaf) is not dict:
             raise ValueError('invalid_state')
@@ -156,7 +163,7 @@ def _validate_state(state, config):
                 raise ValueError('invalid_path')
             parent_kind = state[parent].get('type') if type(state[parent]) is dict else None
             tag, colon, key = segment.partition(':')
-            expected_tags = {'dict': ('s', 'i'), 'list': ('l',), 'tuple': ('t',)}
+            expected_tags: dict[object, tuple[str, ...]] = {'dict': ('s', 'i'), 'list': ('l',), 'tuple': ('t',)}
             if not colon or tag not in expected_tags.get(parent_kind, ()):
                 raise ValueError('invalid_path')
             if tag == 's':
@@ -268,7 +275,7 @@ def _validate_result(result, job, pid):
     if type(observations) is not list or len(observations) != len(indices):
         raise ValueError('invalid_horizon')
     count = 0
-    for index, observation in zip(indices, observations):
+    for index, observation in zip(indices, observations, strict=False):
         if type(observation) is not dict or set(observation) != {'step', 'state', 'metrics'} or type(observation['step']) is not int or observation['step'] != index:
             raise ValueError('invalid_observation')
         _validate_state(observation['state'], job['configuration'])
@@ -284,7 +291,8 @@ def _validate_result(result, job, pid):
 
 
 def _checkpoint(directory, budget):
-    entries, total, seen, nonempty = [], 0, 0, False
+    entries: list[_CheckpointEntry] = []
+    total, seen, nonempty = 0, 0, False
     def walk(folder):
         nonlocal total, seen, nonempty
         info = folder.lstat()
@@ -402,7 +410,7 @@ class _JOBOBJECT_BASIC_ACCOUNTING_INFORMATION(ctypes.Structure):
 
 
 def _windows_os_error(action):
-    error = ctypes.get_last_error()
+    error = ctypes.get_last_error()  # type: ignore[attr-defined, unused-ignore]
     return OSError(error, f'{action}: {os.strerror(error)}')
 
 
@@ -410,8 +418,9 @@ class _WindowsOwnedProcess:
     """A suspended Windows child assigned to a kill-on-close Job Object."""
 
     def __init__(self, command, environment):
-        kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)  # type: ignore[attr-defined, unused-ignore]
         self._kernel32 = kernel32
+        self._process: int | None = None
         kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
         kernel32.CreateJobObjectW.restype = wintypes.HANDLE
         kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int,
@@ -451,8 +460,8 @@ class _WindowsOwnedProcess:
             nul_fd = os.open(os.devnull, os.O_RDWR)
             os.set_inheritable(nul_fd, True)
             import msvcrt
-            nul_handle = msvcrt.get_osfhandle(nul_fd)
-            startup = subprocess.STARTUPINFO()
+            nul_handle = msvcrt.get_osfhandle(nul_fd)  # type: ignore[attr-defined, unused-ignore]
+            startup = subprocess.STARTUPINFO()  # type: ignore[attr-defined, unused-ignore]
             startup.dwFlags = 0x00000100  # STARTF_USESTDHANDLES
             startup.hStdInput = nul_handle
             startup.hStdOutput = nul_handle
@@ -460,7 +469,7 @@ class _WindowsOwnedProcess:
             startup.lpAttributeList = {'handle_list': [nul_handle]}
             import _winapi
             flags = 0x00000004 | 0x00000200 | 0x08000000
-            process, thread, pid, _ = _winapi.CreateProcess(
+            process, thread, pid, _ = _winapi.CreateProcess(  # type: ignore[attr-defined, unused-ignore]
                 os.fsdecode(command[0]), subprocess.list2cmdline(command), None, None,
                 True, flags, environment, None, startup)
             os.close(nul_fd)
@@ -632,7 +641,7 @@ def _posix_group_exists(pgid, proc_root='/proc'):
         return exists
     # Unknown platform/enumeration support: preserve the conservative probe.
     try:
-        os.killpg(pgid, 0)
+        os.killpg(pgid, 0)  # type: ignore[attr-defined, unused-ignore]  # POSIX-only; this path never runs under os.name == 'nt'
     except ProcessLookupError:
         return False
     except OSError:
@@ -645,7 +654,7 @@ def _cleanup_posix_descendants(pgid):
     if not detected:
         return False, True
     try:
-        os.killpg(pgid, signal.SIGTERM)
+        os.killpg(pgid, signal.SIGTERM)  # type: ignore[attr-defined, unused-ignore]  # POSIX-only; this path never runs under os.name == 'nt'
     except ProcessLookupError:
         return True, True
     except OSError:
@@ -656,7 +665,7 @@ def _cleanup_posix_descendants(pgid):
     if not _posix_group_exists(pgid):
         return True, True
     try:
-        os.killpg(pgid, signal.SIGKILL)
+        os.killpg(pgid, signal.SIGKILL)  # type: ignore[attr-defined, unused-ignore]  # POSIX-only; this path never runs under os.name == 'nt'
     except ProcessLookupError:
         return True, True
     except OSError:
@@ -684,7 +693,7 @@ def audit_resume(factory: str, *, factory_config=None, steps=8, split=4, seed=7,
     config = json.loads(_encode(config))
     public_config = {k: v for k, v in config.items() if k != 'factory_config'}
     public_config['factory_config_sha256'] = hashlib.sha256(_encode(config['factory_config'])).hexdigest()
-    report = {'schema_version': 1, 'status': 'INVALID', 'configuration': public_config,
+    report: dict[str, Any] = {'schema_version': 1, 'status': 'INVALID', 'configuration': public_config,
               'environment': {'python': platform.python_version(), 'pytorch': version('torch'),
                               'numpy': version('numpy'), 'os': platform.system()},
               'control': {'status': 'NOT_RUN', 'steps_checked': 0}, 'workers': [],
@@ -696,8 +705,8 @@ def audit_resume(factory: str, *, factory_config=None, steps=8, split=4, seed=7,
                                            'observers must be pure; non-RNG side effects are not certified',
                                            'no CUDA, distributed, AMP, compiled graphs or user-subprocess audit; owned descendant cleanup is not a sandbox']},
               'error': None}
-    root = None
-    inspection_history = []
+    root: Path | None = None
+    inspection_history: list[Any] = []
 
     def record_inspection(value, role):
         declaration = value.get('inspection')
@@ -708,6 +717,7 @@ def audit_resume(factory: str, *, factory_config=None, steps=8, split=4, seed=7,
             report['coverage']['inspection'] = declaration
 
     def run(role, start, end):
+        assert root is not None  # set before the first call; narrows the closure variable
         token = uuid.uuid4().hex
         result_path, job_path = root / (role + '.result.json'), root / (role + '.job.json')
         job = {'schema_version': 1, 'token': token, 'role': role, 'configuration': config,
@@ -720,7 +730,7 @@ def audit_resume(factory: str, *, factory_config=None, steps=8, split=4, seed=7,
         job_path.write_bytes(payload)
         worker = {'role': role, 'token': token, 'pid': None, 'exit_code': None}
         report['workers'].append(worker)
-        child = None
+        child: subprocess.Popen[bytes] | _WindowsOwnedProcess | None = None
         try:
             executable, environment = _python_launch()
             command = [executable, '-m', 'resumetrace._worker', str(job_path)]
@@ -749,14 +759,14 @@ def audit_resume(factory: str, *, factory_config=None, steps=8, split=4, seed=7,
                 # Job Object cleanup before propagating that termination error.
                 termination_error = error
             try:
-                if os.name == 'nt':
+                if isinstance(child, _WindowsOwnedProcess):
                     descendant_detected, cleanup_verified = child.cleanup_descendants()
                 else:
                     descendant_detected, cleanup_verified = _cleanup_posix_descendants(child.pid)
                 if descendant_detected and not cleanup_verified:
                     raise _Failure(role, 'cleanup_unverified', 'OSError')
             finally:
-                if os.name == 'nt':
+                if isinstance(child, _WindowsOwnedProcess):
                     child.close()
             if termination_error is not None:
                 raise termination_error
@@ -784,7 +794,7 @@ def audit_resume(factory: str, *, factory_config=None, steps=8, split=4, seed=7,
         report['control']['status'] = 'INVALID'
         control = run('control', 0, steps)
         if any(not _comparison(a, b, 'restore' if i == 0 else 'step')['matched']
-               for i, (a, b) in enumerate(zip(reference, control))):
+               for i, (a, b) in enumerate(zip(reference, control, strict=False))):
             report['control']['status'] = 'INVALID'
             raise _Failure('control', 'nondeterministic_control')
         report['control'] = {'status': 'PASS', 'steps_checked': steps}

@@ -5,6 +5,7 @@ import sys
 import unittest
 
 import torch
+
 from resumetrace.fingerprint import fingerprint
 
 

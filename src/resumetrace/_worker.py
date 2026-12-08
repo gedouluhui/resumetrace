@@ -1,18 +1,27 @@
 """Private bounded-JSON protocol. Each invocation is one training lifecycle."""
 import importlib
 import os
-from pathlib import Path
 import random
 import re
 import sys
+from pathlib import Path
 
 import numpy as np
 import torch
 
-from .engine import (JOB_BYTES, RESULT_BYTES, ROLES, _Failure, _encode, _metrics,
-                     _read_json, _safe_type, _validate_config)
+from .engine import (
+    JOB_BYTES,
+    RESULT_BYTES,
+    ROLES,
+    _encode,
+    _Failure,
+    _metrics,
+    _read_json,
+    _safe_type,
+    _validate_config,
+)
 from .fingerprint import fingerprint
-from .torch_observer import TorchSession, InspectionError
+from .torch_observer import InspectionError, TorchSession
 
 
 def _job(path):

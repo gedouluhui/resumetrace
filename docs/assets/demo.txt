@@ -1,0 +1,20 @@
+$ python -m resumetrace demo --fault none --json normal.json --html normal.html
+PASS
+exit=0
+
+$ python -m resumetrace demo --fault process-cache --json drift.json --html drift.html
+DRIFT | first divergence: restore at step 4
+exit=1
+
+$ python -m resumetrace validate-report normal.json && python -m resumetrace validate-report drift.json
+VALID: normal.json
+VALID: drift.json
+
+$ python -c "import json;f=json.load(open(\"drift.json\"))[\"first_divergence\"];print(f[\"phase\"],f[\"step\"],len(f[\"paths\"]));print(*f[\"paths\"][:6],sep=\"\n\")"
+restore 4 18
+$/state/s:session/s:optimizer/s:param_groups/l:0/s:lr
+$/state/s:session/s:optimizer/s:state
+$/state/s:session/s:optimizer/s:state/i:0
+$/state/s:session/s:optimizer/s:state/i:0/s:exp_avg
+$/state/s:session/s:optimizer/s:state/i:0/s:exp_avg_sq
+$/state/s:session/s:optimizer/s:state/i:0/s:step

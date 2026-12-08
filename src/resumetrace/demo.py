@@ -6,8 +6,8 @@ checkpoints are never automatically opened by the command-line interface.
 from __future__ import annotations
 
 import copy
-from pathlib import Path
 import random
+from pathlib import Path
 
 import numpy as np
 import torch
