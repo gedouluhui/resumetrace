@@ -10,15 +10,15 @@
 
 **Does your checkpoint survive a real process exit?**
 
+![Recorded terminal session](docs/assets/demo.svg)
+
+*A cold restart with no fault passes. With the `process-cache` fault injected, the run drifts at restore step 4 and the report names the state paths that differ. Paths shortened; every other character is the recorded output. Raw transcript: [docs/assets/demo.txt](docs/assets/demo.txt).*
+
 ResumeTrace runs your training code in fresh Python interpreters and compares uninterrupted training with save → exit → reconstruct → resume. It re-enters your data pipeline instead of feeding both runs a cached list of batches.
 
 CPU-only, local, no model downloads or API keys. Version **0.2.3** adds reproducible lower/upper dependency lanes, Windows Job Object and POSIX process-group cleanup, zombie-aware verification, and immutable CI/Pages Actions. The current source line also adds an editable offline experiment generator, a packaged report JSON Schema with CLI/API validation, and end-to-end generated-project controls. The earlier RNG evidence contract remains enforced. **Unreleased** adds an optional pytest fixture with attached JSON/HTML evidence and installed-wheel PASS/DRIFT/INVALID coverage. The release is still a pre-release: there is no independent whole-project approval. Exact equality in a finite observed domain is not a universal reproducibility guarantee.
 
 [Open the recorded demo](https://gedouluhui.github.io/resumetrace/) · [中文快速开始](README.zh-CN.md) · [Integration example](examples/custom_training.py) · [Architecture](docs/ARCHITECTURE.md) · [Validation and review limits](docs/VALIDATION.md)
-
-![Recorded terminal session](docs/assets/demo.svg)
-
-*A cold restart with no fault passes. With the `process-cache` fault injected, the run drifts at restore step 4 and the report names the state paths that differ. Paths shortened; every other character is the recorded output. Raw transcript: [docs/assets/demo.txt](docs/assets/demo.txt).*
 
 ## The bug a fresh object can hide
 
