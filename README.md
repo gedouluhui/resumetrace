@@ -16,6 +16,10 @@ CPU-only, local, no model downloads or API keys. Version **0.2.3** adds reproduc
 
 [Open the recorded demo](https://gedouluhui.github.io/resumetrace/) · [中文快速开始](README.zh-CN.md) · [Integration example](examples/custom_training.py) · [Architecture](docs/ARCHITECTURE.md) · [Validation and review limits](docs/VALIDATION.md)
 
+![Recorded terminal session](docs/assets/demo.svg)
+
+*A cold restart with no fault passes. With the `process-cache` fault injected, the run drifts at restore step 4 and the report names the state paths that differ. Paths shortened; every other character is the recorded output. Raw transcript: [docs/assets/demo.txt](docs/assets/demo.txt).*
+
 ## The bug a fresh object can hide
 
 Imagine a checkpoint callback that saves the model to disk but keeps Adam's state in a module-global dictionary. Reconstructing an object **inside the same interpreter** can appear to work. Exiting that interpreter loses the dictionary.

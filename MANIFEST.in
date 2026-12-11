@@ -4,3 +4,5 @@ recursive-include examples *.py
 recursive-include scripts *.py
 recursive-include docs *.md *.html *.json
 prune docs/superpowers
+
+recursive-include docs/assets *.svg *.txt

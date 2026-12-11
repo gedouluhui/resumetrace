@@ -8,6 +8,10 @@
 
 [免安装查看真实演示](https://gedouluhui.github.io/resumetrace/) · [验收与审查限制](docs/VALIDATION.md)
 
+![终端实录](docs/assets/demo.svg)
+
+*无故障的冷启动恢复通过；注入 `process-cache` 故障后，在第 4 步恢复时发生漂移，报告点名了具体不一致的状态路径。路径做了缩短，其余字符均为真实输出。原始转录：[docs/assets/demo.txt](docs/assets/demo.txt)。*
+
 ## 从源码运行
 
 在仓库根目录、自己的 Python 3.10+ 虚拟环境中：
