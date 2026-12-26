@@ -7,9 +7,18 @@ import math
 import sys
 from pathlib import Path
 
+_EXAMPLES = """examples:
+  resumetrace demo --fault none
+  resumetrace demo --fault process-cache --json drift.json --html drift.html
+"""
+
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog='resumetrace', description='Test checkpoint continuation across real Python process exits.')
+    parser = argparse.ArgumentParser(
+        prog='resumetrace',
+        description='Test checkpoint continuation across real Python process exits.',
+        epilog=_EXAMPLES,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
     init = commands.add_parser('init', help='Generate an editable offline cold-resume experiment')
     init.add_argument('--output', type=Path, required=True, help='Empty output directory')
